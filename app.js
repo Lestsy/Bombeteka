@@ -1243,7 +1243,7 @@ async function lookupISBN(rawIsbn) {
     return;
   }
 
-  statusEl.textContent = 'Ищу книгу в Литрес, FantLab, Читай-городе и других базах...';
+  statusEl.textContent = 'Ищу книгу по ISBN...';
   statusEl.classList.remove('hidden');
 
   let found = null;
@@ -1279,29 +1279,7 @@ async function lookupISBN(rawIsbn) {
   }
 
   if (!found) {
-    const langMap = { ru: 'Русский', en: 'Английский', ja: 'Японский', fr: 'Французский', de: 'Немецкий' };
-    try {
-      const gRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-      const gData = await gRes.json();
-      if (gData.items?.length) {
-        const v = gData.items[0].volumeInfo;
-        found = {
-          title: v.title || '',
-          author: (v.authors || []).join(', '),
-          publisher: v.publisher || '',
-          genres: v.categories || [],
-          language: langMap[v.language] || '',
-          series: '',
-          cycle_name: '',
-          cover: (v.imageLinks?.thumbnail || '').replace('http://', 'https://')
-        };
-        sourcesLabel = ' (Google Books)';
-      }
-    } catch (_) {}
-  }
-
-  if (!found) {
-    statusEl.textContent = `Книга не найдена — заполни поля вручную.${edgeDiag}`;
+    statusEl.textContent = `Книга не найдена на русском — заполни поля вручную.${edgeDiag}`;
     return;
   }
 
