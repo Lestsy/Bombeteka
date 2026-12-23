@@ -26,12 +26,64 @@ const DEFAULT_LANGUAGES = [
   'Корейский', 'Немецкий', 'Русский', 'Французский', 'Японский'
 ];
 
-const THEME_COLORS = {
-  blue: '#63B3ED',
-  peach: '#F28BA8',
-  dark: '#121A23'
+const THEMES = {
+  blue: {
+    color: '#63B3ED',
+    icon: '☁️',
+    garland: false,
+    ambient: null,
+    burst: ['✦', '☁️', '✨'],
+    burstColors: ['#63B3ED', '#90CDF4', '#4A9FE0']
+  },
+  peach: {
+    color: '#F28BA8',
+    icon: '🌸',
+    garland: false,
+    ambient: null,
+    burst: ['✿', '🌸', '✨'],
+    burstColors: ['#F28BA8', '#FBC7D6', '#E47293']
+  },
+  dark: {
+    color: '#121A23',
+    icon: '🌙',
+    garland: false,
+    ambient: null,
+    burst: ['✧', '🌙', '✨'],
+    burstColors: ['#63B3ED', '#A5D5FA', '#F5D594']
+  },
+  pine: {
+    color: '#0E1A16',
+    icon: '🎄',
+    garland: true,
+    ambient: { mode: 'twinkle', symbols: ['✦', '✧', '·'], color: '#F5D594', count: 18, opacity: 0.46 },
+    burst: ['🎄', '✨', '✦'],
+    burstColors: ['#E4B45A', '#F5D594', '#6CC497']
+  },
+  gingerbread: {
+    color: '#FBF5EC',
+    icon: '🍪',
+    garland: true,
+    ambient: { mode: 'fall', symbols: ['❅', '✦', '·'], color: '#C89B6B', count: 14, opacity: 0.34 },
+    burst: ['🍪', '🌲', '✨'],
+    burstColors: ['#2F6E57', '#C85A4B', '#D9A05B']
+  },
+  mulled: {
+    color: '#FCF3F4',
+    icon: '🍷',
+    garland: true,
+    ambient: { mode: 'rise', symbols: ['✦', '✧', '·'], color: '#D49456', count: 15, opacity: 0.36 },
+    burst: ['🍷', '✨', '✦'],
+    burstColors: ['#A93B52', '#E4B45A', '#D96B7F']
+  },
+  frost: {
+    color: '#F2F7FA',
+    icon: '❄️',
+    garland: false,
+    ambient: { mode: 'fall', symbols: ['❄️', '❅', '❆', '·'], color: '#7FAFC0', count: 18, opacity: 0.42 },
+    burst: ['❄️', '❅', '✨'],
+    burstColors: ['#4A838A', '#8CC0CE', '#C85A6E']
+  }
 };
-
 const COVER_PRESETS = {
   low: { maxWidth: 320, quality: 0.68 },
   medium: { maxWidth: 450, quality: 0.78 },
@@ -47,6 +99,7 @@ const state = {
   dictionaries: { genre: [], publisher: [] },
   activeTab: 'home',
   theme: localStorage.getItem('bombeteka_theme') || 'blue',
+  animations: localStorage.getItem('bombeteka_animations') !== 'false',
   viewMode: localStorage.getItem('bombeteka_view') || 'grid',
   coverQuality: localStorage.getItem('bombeteka_cover_quality') || 'medium',
   ownerTab: 'Все',
@@ -530,15 +583,95 @@ async function saveDictionaryItem(type, name) {
 // Тема, вид списка, качество обложек, навигация
 // ==========================================
 function applyTheme(theme) {
-  const valid = THEME_COLORS[theme] ? theme : 'blue';
+  const valid = THEMES[theme] ? theme : 'blue';
+  const cfg = THEMES[valid];
   state.theme = valid;
   localStorage.setItem('bombeteka_theme', valid);
   document.documentElement.setAttribute('data-theme', valid);
-  $('meta-theme-color').setAttribute('content', THEME_COLORS[valid]);
+  $('meta-theme-color').setAttribute('content', cfg.color);
+
+  if ($('brand-icon')) $('brand-icon').textContent = cfg.icon;
+  if ($('auth-logo')) $('auth-logo').textContent = `${cfg.icon}📚`;
 
   document.querySelectorAll('#theme-picker .theme-option').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.theme === valid);
   });
+
+  renderThemeAmbient();
+}
+
+function applyAnimations(enabled) {
+  state.animations = Boolean(enabled);
+  localStorage.setItem('bombeteka_animations', String(state.animations));
+  if ($('animations-toggle')) $('animations-toggle').checked = state.animations;
+  renderThemeAmbient();
+}
+
+function renderThemeAmbient() {
+  const layer = $('theme-ambient');
+  if (!layer) return;
+  const cfg = THEMES[state.theme] || THEMES.blue;
+
+  if (!state.animations || (!cfg.garland && !cfg.ambient)) {
+    layer.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+
+  if (cfg.garland) {
+    const bulbsCount = window.innerWidth >= 900 ? 22 : 12;
+    html += `<div class="theme-garland">${'<span class="garland-bulb"></span>'.repeat(bulbsCount)}</div>`;
+  }
+
+  if (cfg.ambient) {
+    const { mode, symbols, color, count, opacity } = cfg.ambient;
+    for (let i = 0; i < count; i++) {
+      const sym = symbols[i % symbols.length];
+      const left = ((i + 0.5) * (100 / count) + (Math.random() * 6 - 3)).toFixed(1);
+      const size = mode === 'twinkle' ? (9 + Math.random() * 8) : (10 + Math.random() * 10);
+      const dur = mode === 'twinkle' ? (3.5 + Math.random() * 4) : (9 + Math.random() * 8);
+      const delay = -(Math.random() * dur);
+      const drift = (Math.random() * 50 - 25).toFixed(0);
+      const topStyle = mode === 'twinkle' ? `top:${(8 + Math.random() * 82).toFixed(1)}%;` : '';
+
+      html += `<span class="ambient-particle mode-${mode}" style="left:${left}%;${topStyle}font-size:${size.toFixed(0)}px;color:${color};--dur:${dur.toFixed(1)}s;--delay:${delay.toFixed(1)}s;--drift:${drift}px;--op:${opacity};">${sym}</span>`;
+    }
+  }
+
+  layer.innerHTML = html;
+}
+
+function triggerRouletteCelebration() {
+  if (!state.animations) return;
+  const cfg = THEMES[state.theme] || THEMES.blue;
+  const wrap = document.createElement('div');
+  wrap.className = 'roulette-burst';
+
+  const total = 22;
+  for (let i = 0; i < total; i++) {
+    const angle = (Math.PI * 2 * i) / total + (Math.random() * 0.25 - 0.12);
+    const dist = 75 + Math.random() * 125;
+    const tx = Math.cos(angle) * dist;
+    const ty = Math.sin(angle) * dist;
+    const rot = Math.round(Math.random() * 240 - 120);
+    const sym = cfg.burst[i % cfg.burst.length];
+    const col = cfg.burstColors[i % cfg.burstColors.length];
+    const size = Math.round(14 + Math.random() * 10);
+
+    const el = document.createElement('span');
+    el.className = 'burst-piece';
+    el.textContent = sym;
+    el.style.setProperty('--tx', `${tx.toFixed(0)}px`);
+    el.style.setProperty('--ty', `${ty.toFixed(0)}px`);
+    el.style.setProperty('--rot', `${rot}deg`);
+    el.style.setProperty('--color', col);
+    el.style.setProperty('--size', `${size}px`);
+    wrap.appendChild(el);
+  }
+
+  document.body.appendChild(wrap);
+  setTimeout(() => wrap.remove(), 1450);
 }
 
 function applyViewMode(mode) {
@@ -585,6 +718,8 @@ $('theme-picker').addEventListener('click', (e) => {
   if (btn) applyTheme(btn.dataset.theme);
 });
 
+$('animations-toggle').addEventListener('change', (e) => applyAnimations(e.target.checked));
+
 $('view-mode-picker').addEventListener('click', (e) => {
   const btn = e.target.closest('.segmented-btn');
   if (btn) applyViewMode(btn.dataset.view);
@@ -610,6 +745,7 @@ $('scroll-top-btn').addEventListener('click', () => {
 // ==========================================
 async function init() {
   applyTheme(state.theme);
+  applyAnimations(state.animations);
   applyViewMode(state.viewMode);
   applyCoverQuality(state.coverQuality);
 
@@ -1762,6 +1898,7 @@ $('spin-roulette-btn').addEventListener('click', () => {
       <button class="btn btn-primary btn-sm" id="open-winner-btn">Открыть</button>
     `;
     winBox.classList.remove('hidden');
+    triggerRouletteCelebration();
     $('open-winner-btn').addEventListener('click', () => openDrawer(winner.id));
   }, 4550);
 });
