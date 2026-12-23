@@ -1233,6 +1233,7 @@ $('book-form').addEventListener('submit', async (e) => {
 // ==========================================
 // Поиск по ISBN (FantLab + FindBook + Библиопоиск + Google + OpenLibrary)
 // ==========================================
+
 async function lookupISBN(rawIsbn) {
   const isbn = rawIsbn.replace(/[^0-9Xx]/g, '');
   const statusEl = $('isbn-status');
@@ -1242,7 +1243,7 @@ async function lookupISBN(rawIsbn) {
     return;
   }
 
-  statusEl.textContent = 'Ищу книгу в FantLab, FindBook, Библиопоиске и других базах...';
+  statusEl.textContent = 'Ищу книгу в Литрес, FantLab, Читай-городе и других базах...';
   statusEl.classList.remove('hidden');
 
   let found = null;
@@ -1266,8 +1267,8 @@ async function lookupISBN(rawIsbn) {
         found = data.book;
         if (data.sources?.length) sourcesLabel = ` (${data.sources.join(', ')})`;
       } else if (data?.debug) {
-        const d = data.debug;
-        edgeDiag = ` [FantLab: ${d.fantlab || '-'}, FindBook: ${d.findbook || '-'}, Библиопоиск: ${d.bibliosearch || '-'}]`;
+        const list = Object.entries(data.debug).map(([k, v]) => `${k}: ${v}`).join(', ');
+        edgeDiag = ` [${list}]`;
       }
     } else {
       const errText = await res.text().catch(() => '');
@@ -1291,6 +1292,7 @@ async function lookupISBN(rawIsbn) {
           genres: v.categories || [],
           language: langMap[v.language] || '',
           series: '',
+          cycle_name: '',
           cover: (v.imageLinks?.thumbnail || '').replace('http://', 'https://')
         };
         sourcesLabel = ' (Google Books)';
@@ -1307,6 +1309,11 @@ async function lookupISBN(rawIsbn) {
   if (found.author) combos.author.setValue(found.author);
   if (found.publisher) combos.publisher.setValue(found.publisher);
   if (found.series) combos.series.setValue(found.series);
+  if (found.cycle_name) {
+    $('book-standalone').checked = false;
+    toggleCycleField();
+    combos.cycle.setValue(found.cycle_name);
+  }
   if (found.language) combos.language.setValue(found.language);
   if (Array.isArray(found.genres) && found.genres.length) combos.genres.setValue(found.genres);
   if (found.cover) {
