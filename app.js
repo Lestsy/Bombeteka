@@ -3,13 +3,47 @@ const SUPABASE_KEY = 'sb_publishable_OOfsRozoWUGY0OwtoTUNew_jTeYTHhr';
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// Базовые списки (по алфавиту)
+const DEFAULT_GENRES = [
+  'Антиутопия', 'Биография', 'Графический роман', 'Детектив', 'Драма',
+  'Исторический роман', 'Классика', 'Комикс', 'Любовный роман', 'Манга',
+  'Мистика', 'Научпоп', 'Нон-фикшн', 'Поэзия', 'Приключения',
+  'Психология', 'Реализм', 'Саморазвитие', 'Сказка', 'Триллер',
+  'Ужасы', 'Фантастика', 'Фэнтези', 'Юмор', 'Янг-эдалт'
+];
+
+const DEFAULT_PUBLISHERS = [
+  'Азбука', 'Альпина Паблишер', 'АСТ', 'Белая ворона', 'Бомбора',
+  'Вита Нова', 'Время', 'Иностранка', 'Инспирия', 'Истари Комикс',
+  'Клевер', 'КоЛибри', 'Комильфо', 'КомпасГид', 'Лайвбук',
+  'Махаон', 'МИФ', 'Нигма', 'НЛО', 'Поляндрия',
+  'Попкорн Букс', 'Редакция Елены Шубиной', 'Рипол Классик', 'Росмэн',
+  'Самокат', 'Синдбад', 'Фантом Пресс', 'Эксмо', 'XL Media'
+];
+
+const DEFAULT_LANGUAGES = [
+  'Английский', 'Испанский', 'Итальянский', 'Китайский',
+  'Корейский', 'Немецкий', 'Русский', 'Французский', 'Японский'
+];
+
+const THEME_COLORS = {
+  blue: '#63B3ED',
+  peach: '#F59A73',
+  dark: '#121A23'
+};
+
 // Состояние приложения
 const state = {
   user: null,
-  profiles: [], // [{ id, name }]
+  profiles: [],
   books: [],
-  statuses: [], // [{ book_id, user_id, is_read, status }]
+  statuses: [],
+  dictionaries: { genre: [], publisher: [] },
+  activeTab: 'home',
+  theme: localStorage.getItem('bombeteka_theme') || 'blue',
+  viewMode: localStorage.getItem('bombeteka_view') || 'grid',
   ownerTab: 'Все',
+  sortBy: 'newest',
   search: '',
   filters: {
     genre: '', author: '', language: '', publisher: '',
@@ -29,6 +63,19 @@ const esc = (str) => String(str ?? '')
   .replace(/>/g, '&' + 'gt;')
   .replace(/"/g, '&' + 'quot;')
   .replace(/'/g, '&' + '#39;');
+
+const sortRu = (arr) => [...arr].sort((a, b) => a.localeCompare(b, 'ru', { sensitivity: 'base' }));
+
+function getBookGenres(book) {
+  if (Array.isArray(book.genres) && book.genres.length) {
+    return book.genres.map(g => String(g).trim()).filter(Boolean);
+  }
+  if (book.genre) {
+    return String(book.genre).split(',').map(g => g.trim()).filter(Boolean);
+  }
+  return [];
+}
+
 function getDotClass(owner) {
   if (owner === 'Леся') return 'dot-lesya';
   if (owner === 'Саша') return 'dot-sasha';
@@ -52,8 +99,333 @@ function getPartnerProfile() {
   return state.profiles.find(p => p.id !== state.user?.id) || null;
 }
 
+// ==========================================
+// Кастомный выпадающий список (галочки / точки + поиск + добавление)
+// ==========================================
+const allCombos = [];
+
+class CustomDropdown {
+  constructor(mountId, config) {
+    this.root = $(mountId);
+    this.mode = config.mode || 'single'; // 'single' | 'multi'
+    this.placeholder = config.placeholder || 'Выбрать...';
+    this.allowEmpty = config.allowEmpty !== false;
+    this.emptyLabel = config.emptyLabel || 'Не указано';
+    this.onAddNew = config.onAddNew || null;
+    this.options = [];
+    this.value = this.mode === 'multi' ? [] : '';
+    this.isOpen = false;
+    this.query = '';
+
+    this.root.className = 'combo';
+    this.root.innerHTML = `
+      <button type="button" class="combo-trigger">
+        <span class="combo-value placeholder">${esc(this.placeholder)}</span>
+        <span class="combo-arrow">▾</span>
+      </button>
+      <div class="combo-menu hidden">
+        <input type="search" class="combo-search" placeholder="Поиск или ввести своё...">
+        <div class="combo-list"></div>
+        <button type="button" class="combo-add-btn hidden"></button>
+      </div>
+    `;
+
+    this.trigger = this.root.querySelector('.combo-trigger');
+    this.valEl = this.root.querySelector('.combo-value');
+    this.menu = this.root.querySelector('.combo-menu');
+    this.searchEl = this.root.querySelector('.combo-search');
+    this.listEl = this.root.querySelector('.combo-list');
+    this.addBtn = this.root.querySelector('.combo-add-btn');
+
+    this.trigger.addEventListener('click', () => this.toggle());
+    this.searchEl.addEventListener('input', (e) => {
+      this.query = e.target.value;
+      this.renderList();
+    });
+    this.searchEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!this.addBtn.classList.contains('hidden')) {
+          this.addBtn.click();
+        }
+      }
+    });
+    this.addBtn.addEventListener('click', () => this.handleAddNew());
+
+    allCombos.push(this);
+  }
+
+  setOptions(list) {
+    const clean = [...new Set(list.map(x => String(x || '').trim()).filter(Boolean))];
+    this.options = sortRu(clean);
+    if (this.isOpen) this.renderList();
+  }
+
+  setValue(val) {
+    if (this.mode === 'multi') {
+      const arr = Array.isArray(val) ? val.map(x => String(x).trim()).filter(Boolean) : [];
+      this.value = [...new Set(arr)];
+      arr.forEach(item => {
+        if (!this.options.some(o => o.toLowerCase() === item.toLowerCase())) {
+          this.options = sortRu([...this.options, item]);
+        }
+      });
+    } else {
+      const str = String(val || '').trim();
+      this.value = str;
+      if (str && !this.options.some(o => o.toLowerCase() === str.toLowerCase())) {
+        this.options = sortRu([...this.options, str]);
+      }
+    }
+    this.renderTrigger();
+    if (this.isOpen) this.renderList();
+  }
+
+  getValue() {
+    return this.mode === 'multi' ? [...this.value] : this.value;
+  }
+
+  open() {
+    allCombos.forEach(c => { if (c !== this) c.close(); });
+    this.isOpen = true;
+    this.query = '';
+    this.searchEl.value = '';
+    this.root.classList.add('open');
+    this.menu.classList.remove('hidden');
+    this.renderList();
+  }
+
+  close() {
+    this.isOpen = false;
+    this.root.classList.remove('open');
+    this.menu.classList.add('hidden');
+  }
+
+  toggle() {
+    if (this.isOpen) this.close();
+    else this.open();
+  }
+
+  renderTrigger() {
+    if (this.mode === 'multi') {
+      if (this.value.length) {
+        this.valEl.textContent = sortRu(this.value).join(', ');
+        this.valEl.classList.remove('placeholder');
+      } else {
+        this.valEl.textContent = this.placeholder;
+        this.valEl.classList.add('placeholder');
+      }
+    } else {
+      if (this.value) {
+        this.valEl.textContent = this.value;
+        this.valEl.classList.remove('placeholder');
+      } else {
+        this.valEl.textContent = this.placeholder;
+        this.valEl.classList.add('placeholder');
+      }
+    }
+  }
+
+  renderList() {
+    const q = this.query.trim().toLowerCase();
+    const filtered = this.options.filter(opt => opt.toLowerCase().includes(q));
+    const exactMatch = this.options.some(opt => opt.toLowerCase() === q);
+
+    let html = '';
+    if (this.mode === 'single' && this.allowEmpty && !q) {
+      const sel = !this.value;
+      html += `
+        <button type="button" class="combo-item ${sel ? 'selected' : ''}" data-val="">
+          <span class="indicator-radio"></span>
+          <span>${esc(this.emptyLabel)}</span>
+        </button>
+      `;
+    }
+
+    if (filtered.length) {
+      html += filtered.map(opt => {
+        const isSel = this.mode === 'multi'
+          ? this.value.includes(opt)
+          : this.value === opt;
+        const ind = this.mode === 'multi'
+          ? `<span class="indicator-check">${isSel ? '✓' : ''}</span>`
+          : `<span class="indicator-radio"></span>`;
+        return `
+          <button type="button" class="combo-item ${isSel ? 'selected' : ''}" data-val="${esc(opt)}">
+            ${ind}
+            <span>${esc(opt)}</span>
+          </button>
+        `;
+      }).join('');
+    } else if (!q) {
+      html += `<div class="combo-empty">Список пуст — введите название выше</div>`;
+    } else {
+      html += `<div class="combo-empty">Ничего не найдено</div>`;
+    }
+
+    this.listEl.innerHTML = html;
+    this.listEl.querySelectorAll('.combo-item').forEach(btn => {
+      btn.addEventListener('click', () => this.selectItem(btn.dataset.val));
+    });
+
+    if (q && !exactMatch) {
+      this.addBtn.textContent = `+ Добавить «${this.query.trim()}»`;
+      this.addBtn.classList.remove('hidden');
+    } else {
+      this.addBtn.classList.add('hidden');
+    }
+  }
+
+  selectItem(val) {
+    if (this.mode === 'multi') {
+      if (this.value.includes(val)) {
+        this.value = this.value.filter(v => v !== val);
+      } else {
+        this.value.push(val);
+      }
+      this.renderTrigger();
+      this.renderList();
+    } else {
+      this.value = val;
+      this.renderTrigger();
+      this.close();
+    }
+  }
+
+  async handleAddNew() {
+    const newVal = this.query.trim();
+    if (!newVal) return;
+    if (!this.options.some(o => o.toLowerCase() === newVal.toLowerCase())) {
+      this.options = sortRu([...this.options, newVal]);
+    }
+    if (this.onAddNew) {
+      await this.onAddNew(newVal);
+    }
+    if (this.mode === 'multi') {
+      if (!this.value.includes(newVal)) this.value.push(newVal);
+      this.query = '';
+      this.searchEl.value = '';
+      this.renderTrigger();
+      this.renderList();
+    } else {
+      this.value = newVal;
+      this.renderTrigger();
+      this.close();
+    }
+  }
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.combo')) {
+    allCombos.forEach(c => c.close());
+  }
+});
+
+// Создаём экземпляры списков формы
+const combos = {
+  author: new CustomDropdown('combo-author', {
+    mode: 'single', placeholder: 'Выберите или добавьте автора', allowEmpty: false
+  }),
+  language: new CustomDropdown('combo-language', {
+    mode: 'single', placeholder: 'Русский', allowEmpty: false
+  }),
+  genres: new CustomDropdown('combo-genres', {
+    mode: 'multi',
+    placeholder: 'Выберите жанры...',
+    onAddNew: (name) => saveDictionaryItem('genre', name)
+  }),
+  publisher: new CustomDropdown('combo-publisher', {
+    mode: 'single',
+    placeholder: 'Выберите издательство',
+    emptyLabel: 'Не указано',
+    onAddNew: (name) => saveDictionaryItem('publisher', name)
+  }),
+  series: new CustomDropdown('combo-series', {
+    mode: 'single', placeholder: 'Без серии', emptyLabel: 'Без серии'
+  }),
+  cycle: new CustomDropdown('combo-cycle', {
+    mode: 'single', placeholder: 'Выберите или добавьте цикл', emptyLabel: 'Не указан'
+  })
+};
+
+async function saveDictionaryItem(type, name) {
+  if (!state.dictionaries[type].includes(name)) {
+    state.dictionaries[type].push(name);
+  }
+  await db.from('dictionaries').upsert({ type, name }, { onConflict: 'type,name' });
+}
+
+// ==========================================
+// Тема, вид списка, нижняя навигация, кнопка «Наверх»
+// ==========================================
+function applyTheme(theme) {
+  const valid = THEME_COLORS[theme] ? theme : 'blue';
+  state.theme = valid;
+  localStorage.setItem('bombeteka_theme', valid);
+  document.documentElement.setAttribute('data-theme', valid);
+  $('meta-theme-color').setAttribute('content', THEME_COLORS[valid]);
+
+  document.querySelectorAll('#theme-picker .theme-option').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.theme === valid);
+  });
+}
+
+function applyViewMode(mode) {
+  const valid = mode === 'list' ? 'list' : 'grid';
+  state.viewMode = valid;
+  localStorage.setItem('bombeteka_view', valid);
+  $('books-grid').classList.toggle('list-view', valid === 'list');
+
+  document.querySelectorAll('#view-mode-picker .segmented-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === valid);
+  });
+}
+
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  ['home', 'roulette', 'settings'].forEach(t => {
+    $(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+  });
+  document.querySelectorAll('#bottom-nav .nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+  if (tabName === 'roulette') updateRouletteInfo();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  updateScrollTopBtn();
+}
+
+$('bottom-nav').addEventListener('click', (e) => {
+  const btn = e.target.closest('.nav-btn');
+  if (btn) switchTab(btn.dataset.tab);
+});
+
+$('theme-picker').addEventListener('click', (e) => {
+  const btn = e.target.closest('.theme-option');
+  if (btn) applyTheme(btn.dataset.theme);
+});
+
+$('view-mode-picker').addEventListener('click', (e) => {
+  const btn = e.target.closest('.segmented-btn');
+  if (btn) applyViewMode(btn.dataset.view);
+});
+
+function updateScrollTopBtn() {
+  const show = state.activeTab === 'home' && window.scrollY > 280;
+  $('scroll-top-btn').classList.toggle('hidden', !show);
+}
+
+window.addEventListener('scroll', updateScrollTopBtn, { passive: true });
+$('scroll-top-btn').addEventListener('click', () => {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+// ==========================================
 // Инициализация и авторизация
+// ==========================================
 async function init() {
+  applyTheme(state.theme);
+  applyViewMode(state.viewMode);
+
   const { data: { session } } = await db.auth.getSession();
   if (session?.user) {
     await onSignedIn(session.user);
@@ -82,6 +454,7 @@ async function onSignedIn(user) {
   state.user = user;
   $('auth-screen').classList.add('hidden');
   $('app-screen').classList.remove('hidden');
+  switchTab('home');
   await loadAllData();
 }
 
@@ -104,33 +477,46 @@ $('login-form').addEventListener('submit', async (e) => {
 });
 
 $('logout-btn').addEventListener('click', async () => {
+  if (!confirm('Точно выйти из аккаунта?')) return;
   await db.auth.signOut();
 });
 
-// Загрузка данных
+// ==========================================
+// Загрузка данных и справочников
+// ==========================================
 async function loadAllData() {
-  const [profRes, booksRes, statRes] = await Promise.all([
+  const [profRes, booksRes, statRes, dictRes] = await Promise.all([
     db.from('profiles').select('*'),
     db.from('books').select('*').order('created_at', { ascending: false }),
-    db.from('user_book_status').select('*')
+    db.from('user_book_status').select('*'),
+    db.from('dictionaries').select('*')
   ]);
 
   if (profRes.data) state.profiles = profRes.data;
   if (booksRes.data) state.books = booksRes.data;
   if (statRes.data) state.statuses = statRes.data;
 
+  state.dictionaries = { genre: [], publisher: [] };
+  if (dictRes.data) {
+    dictRes.data.forEach(item => {
+      if (state.dictionaries[item.type]) {
+        state.dictionaries[item.type].push(item.name);
+      }
+    });
+  }
+
   const me = getMyProfile();
   $('current-user-badge').textContent = me.name;
+  $('settings-account-info').textContent = `Вы вошли как ${me.name} (${state.user?.email || ''})`;
 
   populateDynamicOptions();
   renderBooks();
+  updateRouletteInfo();
   if (state.activeBookId) renderDrawer(state.activeBookId);
 }
 
-// Заполнение выпадающих списков фильтров и автодополнения
-function uniqueValues(field) {
-  return [...new Set(state.books.map(b => (b[field] || '').trim()).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, 'ru'));
+function uniqueFieldValues(field) {
+  return sortRu([...new Set(state.books.map(b => (b[field] || '').trim()).filter(Boolean))]);
 }
 
 function fillSelect(selectEl, values, defaultLabel) {
@@ -140,53 +526,51 @@ function fillSelect(selectEl, values, defaultLabel) {
   if (values.includes(prev)) selectEl.value = prev;
 }
 
-function fillDatalist(listEl, values) {
-  listEl.innerHTML = values.map(v => `<option value="${esc(v)}"></option>`).join('');
-}
-
 function populateDynamicOptions() {
-  const genres = uniqueValues('genre');
-  const authors = uniqueValues('author');
-  const languages = uniqueValues('language');
-  const publishers = uniqueValues('publisher');
-  const series = uniqueValues('series');
-  const cycles = uniqueValues('cycle_name');
+  const bookGenres = state.books.flatMap(getBookGenres);
+  const allGenres = sortRu([...new Set([...DEFAULT_GENRES, ...state.dictionaries.genre, ...bookGenres])]);
+  const filterGenres = sortRu([...new Set(bookGenres)]);
 
-  fillSelect($('filter-genre'), genres, 'Все');
+  const authors = uniqueFieldValues('author');
+  const languages = uniqueFieldValues('language');
+  const allLanguages = sortRu([...new Set([...DEFAULT_LANGUAGES, ...languages])]);
+
+  const bookPublishers = uniqueFieldValues('publisher');
+  const allPublishers = sortRu([...new Set([...DEFAULT_PUBLISHERS, ...state.dictionaries.publisher, ...bookPublishers])]);
+
+  const series = uniqueFieldValues('series');
+  const cycles = uniqueFieldValues('cycle_name');
+
+  // Фильтры на главной и в рулетке
+  fillSelect($('filter-genre'), filterGenres.length ? filterGenres : allGenres, 'Все');
   fillSelect($('filter-author'), authors, 'Все');
   fillSelect($('filter-language'), languages, 'Все');
-  fillSelect($('filter-publisher'), publishers, 'Все');
+  fillSelect($('filter-publisher'), bookPublishers, 'Все');
   fillSelect($('filter-series'), series, 'Все');
   fillSelect($('filter-cycle'), cycles, 'Все');
 
-  fillSelect($('r-genre'), genres, 'Любой');
+  fillSelect($('r-genre'), filterGenres.length ? filterGenres : allGenres, 'Любой');
   fillSelect($('r-language'), languages, 'Любой');
 
-  fillDatalist($('authors-list'), authors);
-  fillDatalist($('genres-list'), genres);
-  fillDatalist($('publishers-list'), publishers);
-  fillDatalist($('cycles-list'), cycles);
-
-  const defaultLangs = ['Русский', 'Английский', 'Японский', 'Французский', 'Немецкий'];
-  fillDatalist($('languages-list'), [...new Set([...defaultLangs, ...languages])]);
-
-  // Серии в форме добавления
-  const seriesSel = $('book-series-select');
-  const curSeries = seriesSel.value;
-  seriesSel.innerHTML = `<option value="">Без серии</option>` +
-    series.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('') +
-    `<option value="__new__">+ Добавить новую серию...</option>`;
-  if (curSeries) seriesSel.value = curSeries;
+  // Кастомные выпадающие списки в форме
+  combos.author.setOptions(authors);
+  combos.language.setOptions(allLanguages);
+  combos.genres.setOptions(allGenres);
+  combos.publisher.setOptions(allPublishers);
+  combos.series.setOptions(series);
+  combos.cycle.setOptions(cycles);
 }
 
-// Фильтрация и рендер списка книг
+// ==========================================
+// Фильтрация, сортировка и рендер книг
+// ==========================================
 function getFilteredBooks() {
   const q = state.search.trim().toLowerCase();
   const f = state.filters;
 
-  return state.books.filter(b => {
+  const list = state.books.filter(b => {
     if (state.ownerTab !== 'Все' && b.owner !== state.ownerTab) return false;
-    if (f.genre && b.genre !== f.genre) return false;
+    if (f.genre && !getBookGenres(b).includes(f.genre)) return false;
     if (f.author && b.author !== f.author) return false;
     if (f.language && b.language !== f.language) return false;
     if (f.publisher && b.publisher !== f.publisher) return false;
@@ -201,18 +585,37 @@ function getFilteredBooks() {
     if (f.status && mySt.status !== f.status) return false;
 
     if (q) {
-      const hay = [b.title, b.author, b.publisher, b.series, b.cycle_name, b.genre, b.isbn]
-        .filter(Boolean).join(' ').toLowerCase();
+      const hay = [
+        b.title, b.author, b.publisher, b.series, b.cycle_name,
+        ...getBookGenres(b), b.isbn
+      ].filter(Boolean).join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
+
+  // Сортировка
+  list.sort((a, b) => {
+    if (state.sortBy === 'oldest') {
+      return new Date(a.created_at) - new Date(b.created_at);
+    }
+    if (state.sortBy === 'alpha') {
+      const byAuthor = (a.author || '').localeCompare(b.author || '', 'ru', { sensitivity: 'base' });
+      if (byAuthor !== 0) return byAuthor;
+      return (a.title || '').localeCompare(b.title || '', 'ru', { sensitivity: 'base' });
+    }
+    return new Date(b.created_at) - new Date(a.created_at);
+  });
+
+  return list;
 }
 
 function renderBooks() {
   const list = getFilteredBooks();
   const grid = $('books-grid');
-  $('books-count').textContent = `Показано: ${list.length} из ${state.books.length}`;
+  const countText = `Книг: ${list.length} из ${state.books.length}`;
+  $('books-count').textContent = countText;
+  $('books-count-top').textContent = countText;
 
   if (!list.length) {
     grid.innerHTML = '';
@@ -230,9 +633,12 @@ function renderBooks() {
           : `<span class="cover-fallback-title">${esc(b.title)}</span>`
         }
       </div>
-      <div class="book-title">${esc(b.title)}</div>
-      <div class="book-author">${esc(b.author)}</div>
-      ${b.publisher ? `<div class="book-publisher">${esc(b.publisher)}</div>` : ''}
+      <div class="book-info">
+        <div class="book-title">${esc(b.title)}</div>
+        <div class="book-author">${esc(b.author)}</div>
+        ${b.publisher ? `<div class="book-publisher">${esc(b.publisher)}</div>` : ''}
+      </div>
+      <span class="row-owner-dot ${getDotClass(b.owner)}" title="Хозяин: ${esc(b.owner)}"></span>
     </article>
   `).join('');
 
@@ -241,7 +647,7 @@ function renderBooks() {
   });
 }
 
-// События вкладок, поиска и фильтров
+// События вкладок, поиска, сортировки и фильтров
 $('owner-tabs').addEventListener('click', (e) => {
   const tab = e.target.closest('.owner-tab');
   if (!tab) return;
@@ -253,6 +659,11 @@ $('owner-tabs').addEventListener('click', (e) => {
 
 $('search-input').addEventListener('input', (e) => {
   state.search = e.target.value;
+  renderBooks();
+});
+
+$('sort-select').addEventListener('change', (e) => {
+  state.sortBy = e.target.value;
   renderBooks();
 });
 
@@ -277,7 +688,9 @@ $('reset-filters-btn').addEventListener('click', () => {
   renderBooks();
 });
 
-// Выдвигающаяся шторка со статусами
+// ==========================================
+// Шторка (телефон) / Модалка по центру (десктоп)
+// ==========================================
 function openDrawer(bookId) {
   state.activeBookId = bookId;
   renderDrawer(bookId);
@@ -308,6 +721,7 @@ function renderDrawer(bookId) {
   const partner = getPartnerProfile();
   const mySt = getStatusRecord(book.id, me.id);
   const partnerSt = partner ? getStatusRecord(book.id, partner.id) : null;
+  const genresList = getBookGenres(book);
 
   $('drawer-content').innerHTML = `
     <div class="drawer-header">
@@ -329,9 +743,9 @@ function renderDrawer(bookId) {
     </div>
 
     <div class="info-list">
-      <div>
-        <div class="info-item-label">Жанр</div>
-        <div class="info-item-val">${esc(book.genre || '—')}</div>
+      <div style="grid-column: 1 / -1;">
+        <div class="info-item-label">Жанры</div>
+        <div class="info-item-val">${genresList.length ? esc(genresList.join(', ')) : '—'}</div>
       </div>
       <div>
         <div class="info-item-label">Язык</div>
@@ -345,15 +759,13 @@ function renderDrawer(bookId) {
         <div class="info-item-label">Цикл</div>
         <div class="info-item-val">${book.is_standalone ? 'Одиночка' : esc(book.cycle_name || 'Цикл')}</div>
       </div>
-      ${book.isbn ? `
-        <div style="grid-column: 1 / -1;">
-          <div class="info-item-label">ISBN</div>
-          <div class="info-item-val">${esc(book.isbn)}</div>
-        </div>` : ''}
+      <div>
+        <div class="info-item-label">ISBN</div>
+        <div class="info-item-val">${esc(book.isbn || '—')}</div>
+      </div>
     </div>
 
     <div class="statuses-section">
-      <!-- Мой статус (редактируемый) -->
       <div class="status-card mine">
         <div class="status-card-head">
           <span>${esc(me.name)} (вы)</span>
@@ -378,7 +790,6 @@ function renderDrawer(bookId) {
         </div>
       </div>
 
-      <!-- Статус партнёра (только просмотр) -->
       ${partner ? `
         <div class="status-card">
           <div class="status-card-head">
@@ -400,14 +811,12 @@ function renderDrawer(bookId) {
     </div>
   `;
 
-  // Обработка тумблера Прочитано (сброс статуса на —)
   $('drawer-my-read').addEventListener('change', async (e) => {
     const isRead = e.target.checked;
     const newStatus = isRead ? '—' : $('drawer-my-status').value;
     await saveMyStatus(book.id, isRead, newStatus);
   });
 
-  // Обработка смены статуса (если выбрано "В процессе" или "Заброшена", снимаем Прочитано)
   $('drawer-my-status').addEventListener('change', async (e) => {
     const newStatus = e.target.value;
     const isRead = newStatus === '—' ? $('drawer-my-read').checked : false;
@@ -452,39 +861,49 @@ async function saveMyStatus(bookId, isRead, statusVal) {
 
   renderDrawer(bookId);
   renderBooks();
+  updateRouletteInfo();
 }
 
+// ==========================================
 // Модалка добавления / редактирования книги
+// ==========================================
 function openBookModal(book = null) {
   stopScanner();
+  allCombos.forEach(c => c.close());
   state.pendingCoverFile = null;
   $('book-form').reset();
   $('isbn-status').classList.add('hidden');
-  $('book-series-new').classList.add('hidden');
-  $('book-series-new').value = '';
+  $('book-form-error').classList.add('hidden');
 
   if (book) {
     $('book-modal-title').textContent = 'Редактировать книгу';
     $('book-id').value = book.id;
     $('book-isbn').value = book.isbn || '';
     $('book-title').value = book.title || '';
-    $('book-author').value = book.author || '';
     $('book-owner').value = book.owner || 'Леся';
-    $('book-language').value = book.language || 'Русский';
-    $('book-genre').value = book.genre || '';
-    $('book-publisher').value = book.publisher || '';
-    $('book-series-select').value = book.series || '';
     $('book-standalone').checked = book.is_standalone !== false;
-    $('book-cycle').value = book.cycle_name || '';
     $('book-cover-url').value = book.cover_url || '';
+
+    combos.author.setValue(book.author || '');
+    combos.language.setValue(book.language || 'Русский');
+    combos.genres.setValue(getBookGenres(book));
+    combos.publisher.setValue(book.publisher || '');
+    combos.series.setValue(book.series || '');
+    combos.cycle.setValue(book.cycle_name || '');
     setCoverPreview(book.cover_url || '');
   } else {
     $('book-modal-title').textContent = 'Новая книга';
     $('book-id').value = '';
     const me = getMyProfile();
     $('book-owner').value = (me.name === 'Леся' || me.name === 'Саша') ? me.name : 'Леся';
-    $('book-language').value = 'Русский';
     $('book-standalone').checked = true;
+
+    combos.author.setValue('');
+    combos.language.setValue('Русский');
+    combos.genres.setValue([]);
+    combos.publisher.setValue('');
+    combos.series.setValue('');
+    combos.cycle.setValue('');
     setCoverPreview('');
   }
 
@@ -494,25 +913,20 @@ function openBookModal(book = null) {
 
 function closeBookModal() {
   stopScanner();
+  allCombos.forEach(c => c.close());
   $('book-modal-backdrop').classList.add('hidden');
 }
 
 function toggleCycleField() {
   const isStandalone = $('book-standalone').checked;
   $('cycle-field-wrap').classList.toggle('hidden', isStandalone);
-  if (isStandalone) $('book-cycle').value = '';
+  if (isStandalone) combos.cycle.setValue('');
 }
 
 $('open-add-btn').addEventListener('click', () => openBookModal(null));
 $('close-book-modal-btn').addEventListener('click', closeBookModal);
 $('cancel-book-btn').addEventListener('click', closeBookModal);
 $('book-standalone').addEventListener('change', toggleCycleField);
-
-$('book-series-select').addEventListener('change', (e) => {
-  const isNew = e.target.value === '__new__';
-  $('book-series-new').classList.toggle('hidden', !isNew);
-  if (isNew) $('book-series-new').focus();
-});
 
 // Обложки: превью и сжатие
 function setCoverPreview(src) {
@@ -564,6 +978,23 @@ async function compressAndUploadCover(file) {
 // Сохранение книги
 $('book-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const errBox = $('book-form-error');
+  errBox.classList.add('hidden');
+
+  const title = $('book-title').value.trim();
+  const author = combos.author.getValue();
+
+  if (!title) {
+    errBox.textContent = 'Укажи название книги';
+    errBox.classList.remove('hidden');
+    return;
+  }
+  if (!author) {
+    errBox.textContent = 'Выбери или добавь автора';
+    errBox.classList.remove('hidden');
+    return;
+  }
+
   const btn = $('save-book-btn');
   btn.disabled = true;
   btn.textContent = 'Сохраняю...';
@@ -574,23 +1005,20 @@ $('book-form').addEventListener('submit', async (e) => {
       coverUrl = await compressAndUploadCover(state.pendingCoverFile);
     }
 
-    const seriesSel = $('book-series-select').value;
-    const seriesVal = seriesSel === '__new__'
-      ? $('book-series-new').value.trim()
-      : seriesSel;
-
+    const genresArr = combos.genres.getValue();
     const isStandalone = $('book-standalone').checked;
 
     const payload = {
-      title: $('book-title').value.trim(),
-      author: $('book-author').value.trim(),
+      title,
+      author,
       owner: $('book-owner').value,
-      language: $('book-language').value.trim() || 'Русский',
-      genre: $('book-genre').value.trim() || null,
-      publisher: $('book-publisher').value.trim() || null,
-      series: seriesVal || null,
+      language: combos.language.getValue() || 'Русский',
+      genres: genresArr,
+      genre: genresArr.join(', ') || null,
+      publisher: combos.publisher.getValue() || null,
+      series: combos.series.getValue() || null,
       is_standalone: isStandalone,
-      cycle_name: isStandalone ? null : ($('book-cycle').value.trim() || null),
+      cycle_name: isStandalone ? null : (combos.cycle.getValue() || null),
       isbn: $('book-isbn').value.trim() || null,
       cover_url: coverUrl
     };
@@ -605,14 +1033,17 @@ $('book-form').addEventListener('submit', async (e) => {
     closeBookModal();
     await loadAllData();
   } catch (err) {
-    alert('Ошибка сохранения: ' + err.message);
+    errBox.textContent = 'Ошибка сохранения: ' + err.message;
+    errBox.classList.remove('hidden');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Сохранить';
   }
 });
 
-// Поиск по ISBN (Google Books + Open Library)
+// ==========================================
+// Поиск по ISBN (Edge Function: FantLab + Библиопоиск + Google + OpenLibrary)
+// ==========================================
 async function lookupISBN(rawIsbn) {
   const isbn = rawIsbn.replace(/[^0-9Xx]/g, '');
   const statusEl = $('isbn-status');
@@ -622,42 +1053,39 @@ async function lookupISBN(rawIsbn) {
     return;
   }
 
-  statusEl.textContent = 'Ищу книгу по ISBN...';
+  statusEl.textContent = 'Ищу книгу в FantLab, Библиопоиске и других базах...';
   statusEl.classList.remove('hidden');
 
-  const langMap = { ru: 'Русский', en: 'Английский', ja: 'Японский', fr: 'Французский', de: 'Немецкий' };
   let found = null;
+  let sourcesLabel = '';
 
+  // 1. Пробуем нашу Edge Function в Supabase
   try {
-    const gRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
-    const gData = await gRes.json();
-    if (gData.items?.length) {
-      const v = gData.items[0].volumeInfo;
-      found = {
-        title: v.title || '',
-        author: (v.authors || []).join(', '),
-        publisher: v.publisher || '',
-        genre: (v.categories || [])[0] || '',
-        language: langMap[v.language] || '',
-        cover: (v.imageLinks?.thumbnail || '').replace('http://', 'https://')
-      };
+    const { data, error } = await db.functions.invoke('isbn-lookup', { body: { isbn } });
+    if (!error && data?.found && data.book) {
+      found = data.book;
+      if (data.sources?.length) sourcesLabel = ` (${data.sources.join(', ')})`;
     }
   } catch (_) {}
 
+  // 2. Резервный поиск напрямую из браузера, если функция ещё не развёрнута
   if (!found) {
+    const langMap = { ru: 'Русский', en: 'Английский', ja: 'Японский', fr: 'Французский', de: 'Немецкий' };
     try {
-      const oRes = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
-      const oData = await oRes.json();
-      const info = oData[`ISBN:${isbn}`];
-      if (info) {
+      const gRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+      const gData = await gRes.json();
+      if (gData.items?.length) {
+        const v = gData.items[0].volumeInfo;
         found = {
-          title: info.title || '',
-          author: (info.authors || []).map(a => a.name).join(', '),
-          publisher: (info.publishers || [])[0]?.name || '',
-          genre: (info.subjects || [])[0]?.name || '',
-          language: '',
-          cover: info.cover?.medium || info.cover?.large || ''
+          title: v.title || '',
+          author: (v.authors || []).join(', '),
+          publisher: v.publisher || '',
+          genres: v.categories || [],
+          language: langMap[v.language] || '',
+          series: '',
+          cover: (v.imageLinks?.thumbnail || '').replace('http://', 'https://')
         };
+        sourcesLabel = ' (Google Books)';
       }
     } catch (_) {}
   }
@@ -668,16 +1096,17 @@ async function lookupISBN(rawIsbn) {
   }
 
   if (found.title) $('book-title').value = found.title;
-  if (found.author) $('book-author').value = found.author;
-  if (found.publisher) $('book-publisher').value = found.publisher;
-  if (found.genre) $('book-genre').value = found.genre;
-  if (found.language) $('book-language').value = found.language;
+  if (found.author) combos.author.setValue(found.author);
+  if (found.publisher) combos.publisher.setValue(found.publisher);
+  if (found.series) combos.series.setValue(found.series);
+  if (found.language) combos.language.setValue(found.language);
+  if (Array.isArray(found.genres) && found.genres.length) combos.genres.setValue(found.genres);
   if (found.cover) {
     $('book-cover-url').value = found.cover;
     state.pendingCoverFile = null;
     setCoverPreview(found.cover);
   }
-  statusEl.textContent = 'Данные подгружены! Проверь и дополни, если нужно.';
+  statusEl.textContent = `Данные подгружены${sourcesLabel}! Проверь и дополни, если нужно.`;
 }
 
 $('fetch-isbn-btn').addEventListener('click', () => lookupISBN($('book-isbn').value));
@@ -699,7 +1128,7 @@ $('scan-barcode-btn').addEventListener('click', async () => {
       },
       () => {}
     );
-  } catch (err) {
+  } catch (_) {
     stopScanner();
     alert('Нет доступа к камере. Проверь разрешения браузера.');
   }
@@ -717,8 +1146,11 @@ function stopScanner() {
   $('scanner-wrap').classList.add('hidden');
 }
 
-// Горизонтальная рулетка
+// ==========================================
+// Горизонтальная рулетка (полноценная вкладка)
+// ==========================================
 function getRoulettePool() {
+  if (!state.user) return [];
   const owner = $('r-owner').value;
   const genre = $('r-genre').value;
   const lang = $('r-language').value;
@@ -730,7 +1162,7 @@ function getRoulettePool() {
     if (mySt.is_read) return false;
     if (excludeDropped && mySt.status === 'Заброшена') return false;
     if (owner !== 'Все' && b.owner !== owner) return false;
-    if (genre && b.genre !== genre) return false;
+    if (genre && !getBookGenres(b).includes(genre)) return false;
     if (lang && b.language !== lang) return false;
     if (standalone === 'true' && !b.is_standalone) return false;
     if (standalone === 'false' && b.is_standalone) return false;
@@ -745,19 +1177,6 @@ function updateRouletteInfo() {
     : 'Под эти фильтры нет ни одной непрочитанной книги';
   $('spin-roulette-btn').disabled = pool.length === 0 || state.isSpinning;
 }
-
-$('open-roulette-btn').addEventListener('click', () => {
-  $('roulette-winner').classList.add('hidden');
-  $('roulette-track').style.transition = 'none';
-  $('roulette-track').style.transform = 'translateX(0)';
-  $('roulette-track').innerHTML = `<div class="roulette-placeholder">Нажми «Крутить», чтобы выбрать книгу ✨</div>`;
-  updateRouletteInfo();
-  $('roulette-modal-backdrop').classList.remove('hidden');
-});
-
-$('close-roulette-btn').addEventListener('click', () => {
-  $('roulette-modal-backdrop').classList.add('hidden');
-});
 
 ['r-owner', 'r-genre', 'r-language', 'r-standalone', 'r-exclude-dropped'].forEach(id => {
   $(id).addEventListener('change', updateRouletteInfo);
@@ -795,7 +1214,7 @@ $('spin-roulette-btn').addEventListener('click', () => {
     </div>
   `).join('');
 
-  const itemStep = 124; // 112px ширина + 12px gap
+  const itemStep = 124;
   const viewportWidth = track.parentElement.clientWidth;
   const randomOffset = (Math.random() - 0.5) * 60;
   const targetX = (winnerIndex * itemStep + 12 + 56) - (viewportWidth / 2) + randomOffset;
@@ -820,10 +1239,7 @@ $('spin-roulette-btn').addEventListener('click', () => {
       <button class="btn btn-primary btn-sm" id="open-winner-btn">Открыть</button>
     `;
     winBox.classList.remove('hidden');
-    $('open-winner-btn').addEventListener('click', () => {
-      $('roulette-modal-backdrop').classList.add('hidden');
-      openDrawer(winner.id);
-    });
+    $('open-winner-btn').addEventListener('click', () => openDrawer(winner.id));
   }, 4550);
 });
 
