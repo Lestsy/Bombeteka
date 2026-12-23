@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#6BB6EE">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Бомбетека</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Экран входа -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-logo">☁️📚</div>
+      <h1>Бомбетека</h1>
+      <p class="auth-subtitle">Домашняя библиотека Леси и Саши</p>
+      <form id="login-form">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input type="email" id="login-email" required autocomplete="email" placeholder="name@example.com">
+        </div>
+        <div class="field">
+          <label for="login-password">Пароль</label>
+          <input type="password" id="login-password" required autocomplete="current-password" placeholder="••••••••">
+        </div>
+        <div id="auth-error" class="error-msg hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full" id="login-btn">Войти</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Основное приложение -->
+  <div id="app-screen" class="app-screen hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-title">☁️ Бомбетека</span>
+        <span id="current-user-badge" class="user-badge"></span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-soft" id="open-roulette-btn" title="Рулетка">🎲 Рулетка</button>
+        <button class="btn btn-primary" id="open-add-btn">+ Книга</button>
+        <button class="btn-icon" id="logout-btn" title="Выйти">↪</button>
+      </div>
+    </header>
+
+    <!-- Быстрое разделение по хозяину -->
+    <div class="owner-tabs" id="owner-tabs">
+      <button class="owner-tab active" data-owner="Все">Все</button>
+      <button class="owner-tab" data-owner="Леся"><span class="dot dot-lesya"></span>Леся</button>
+      <button class="owner-tab" data-owner="Саша"><span class="dot dot-sasha"></span>Саша</button>
+      <button class="owner-tab" data-owner="Общая"><span class="dot dot-shared"></span>Общие</button>
+    </div>
+
+    <!-- Поиск и кнопка фильтров -->
+    <div class="toolbar">
+      <div class="search-box">
+        <input type="search" id="search-input" placeholder="Поиск по названию, автору, серии, циклу...">
+      </div>
+      <button class="btn btn-soft" id="toggle-filters-btn">Фильтры</button>
+    </div>
+
+    <!-- Панель фильтров -->
+    <div id="filters-panel" class="filters-panel hidden">
+      <div class="filters-grid">
+        <div class="field">
+          <label>Жанр</label>
+          <select id="filter-genre"><option value="">Все</option></select>
+        </div>
+        <div class="field">
+          <label>Автор</label>
+          <select id="filter-author"><option value="">Все</option></select>
+        </div>
+        <div class="field">
+          <label>Язык</label>
+          <select id="filter-language"><option value="">Все</option></select>
+        </div>
+        <div class="field">
+          <label>Издательство</label>
+          <select id="filter-publisher"><option value="">Все</option></select>
+        </div>
+        <div class="field">
+          <label>Серия</label>
+          <select id="filter-series"><option value="">Все</option></select>
+        </div>
+        <div class="field">
+          <label>Цикл</label>
+          <select id="filter-cycle"><option value="">Все</option></select>
+        </div>
+        <div class="field">
+          <label>Формат</label>
+          <select id="filter-standalone">
+            <option value="">Любой</option>
+            <option value="true">Только одиночки</option>
+            <option value="false">Только циклы</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Моё прочтение</label>
+          <select id="filter-read">
+            <option value="">Все</option>
+            <option value="false">Непрочитанные</option>
+            <option value="true">Прочитанные</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Мой статус</label>
+          <select id="filter-status">
+            <option value="">Любой</option>
+            <option value="—">—</option>
+            <option value="В процессе">В процессе</option>
+            <option value="Заброшена">Заброшена</option>
+          </select>
+        </div>
+      </div>
+      <div class="filters-footer">
+        <span id="books-count" class="muted"></span>
+        <button class="btn btn-soft btn-sm" id="reset-filters-btn">Сбросить фильтры</button>
+      </div>
+    </div>
+
+    <!-- Список книг -->
+    <main class="books-container">
+      <div id="books-grid" class="books-grid"></div>
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-icon">📖</div>
+        <p>Книг пока нет или ничего не нашлось</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Шторка просмотра книги и статусов -->
+  <div id="drawer-backdrop" class="backdrop hidden"></div>
+  <aside id="book-drawer" class="drawer hidden" aria-hidden="true">
+    <div class="drawer-handle"></div>
+    <button class="drawer-close" id="close-drawer-btn" aria-label="Закрыть">✕</button>
+    <div id="drawer-content" class="drawer-content"></div>
+  </aside>
+
+  <!-- Модалка добавления / редактирования книги -->
+  <div id="book-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="book-modal-title">Новая книга</h2>
+        <button class="btn-icon" id="close-book-modal-btn">✕</button>
+      </div>
+      <form id="book-form" class="modal-body">
+        <input type="hidden" id="book-id">
+
+        <!-- ISBN + сканер -->
+        <div class="isbn-box">
+          <div class="field" style="flex: 1; margin: 0;">
+            <label for="book-isbn">ISBN</label>
+            <input type="text" id="book-isbn" placeholder="978517...">
+          </div>
+          <button type="button" class="btn btn-soft" id="fetch-isbn-btn">Найти</button>
+          <button type="button" class="btn btn-soft" id="scan-barcode-btn" title="Сканировать штрихкод">📷</button>
+        </div>
+        <div id="isbn-status" class="hint-msg hidden"></div>
+
+        <!-- Контейнер сканера -->
+        <div id="scanner-wrap" class="scanner-wrap hidden">
+          <div id="qr-reader"></div>
+          <button type="button" class="btn btn-soft btn-sm btn-full" id="stop-scan-btn">Закрыть камеру</button>
+        </div>
+
+        <!-- Обложка -->
+        <div class="cover-upload-row">
+          <div id="cover-preview" class="cover-preview">
+            <span>Обложка</span>
+          </div>
+          <div class="cover-controls">
+            <label class="btn btn-soft btn-sm" for="book-cover-file">Загрузить фото</label>
+            <input type="file" id="book-cover-file" accept="image/*" class="hidden">
+            <input type="url" id="book-cover-url" placeholder="Или ссылка на обложку">
+            <button type="button" class="btn-link" id="clear-cover-btn">Убрать обложку</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="book-title">Название *</label>
+          <input type="text" id="book-title" required>
+        </div>
+
+        <div class="field">
+          <label for="book-author">Автор *</label>
+          <input type="text" id="book-author" list="authors-list" required>
+          <datalist id="authors-list"></datalist>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="book-owner">Хозяин *</label>
+            <select id="book-owner" required>
+              <option value="Леся">Леся</option>
+              <option value="Саша">Саша</option>
+              <option value="Общая">Общая</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="book-language">Язык</label>
+            <input type="text" id="book-language" list="languages-list" value="Русский">
+            <datalist id="languages-list">
+              <option value="Русский"></option>
+              <option value="Английский"></option>
+              <option value="Японский"></option>
+              <option value="Французский"></option>
+              <option value="Немецкий"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="book-genre">Жанр</label>
+            <input type="text" id="book-genre" list="genres-list" placeholder="Фэнтези, детектив...">
+            <datalist id="genres-list"></datalist>
+          </div>
+          <div class="field">
+            <label for="book-publisher">Издательство</label>
+            <input type="text" id="book-publisher" list="publishers-list" placeholder="АСТ, МИФ...">
+            <datalist id="publishers-list"></datalist>
+          </div>
+        </div>
+
+        <!-- Серия выпадающим списком с возможностью добавления -->
+        <div class="field">
+          <label for="book-series-select">Издательская серия</label>
+          <div class="series-combo">
+            <select id="book-series-select">
+              <option value="">Без серии</option>
+              <option value="__new__">+ Добавить новую серию...</option>
+            </select>
+            <input type="text" id="book-series-new" class="hidden" placeholder="Введите название новой серии">
+          </div>
+        </div>
+
+        <!-- Тумблер Одиночка + Цикл -->
+        <div class="toggle-row">
+          <span>Одиночная книга</span>
+          <label class="switch">
+            <input type="checkbox" id="book-standalone" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="field hidden" id="cycle-field-wrap">
+          <label for="book-cycle">Название цикла</label>
+          <input type="text" id="book-cycle" list="cycles-list" placeholder="Например: Ведьмак">
+          <datalist id="cycles-list"></datalist>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-soft" id="cancel-book-btn">Отмена</button>
+          <button type="submit" class="btn btn-primary" id="save-book-btn">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модалка Рулетки -->
+  <div id="roulette-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <h2>🎲 Книжная рулетка</h2>
+        <button class="btn-icon" id="close-roulette-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin-top:0;">Выбирает случайную книгу из <strong>твоих непрочитанных</strong>.</p>
+
+        <div class="filters-grid roulette-filters">
+          <div class="field">
+            <label>Хозяин</label>
+            <select id="r-owner">
+              <option value="Все">Все</option>
+              <option value="Леся">Леся</option>
+              <option value="Саша">Саша</option>
+              <option value="Общая">Общие</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Жанр</label>
+            <select id="r-genre"><option value="">Любой</option></select>
+          </div>
+          <div class="field">
+            <label>Язык</label>
+            <select id="r-language"><option value="">Любой</option></select>
+          </div>
+          <div class="field">
+            <label>Формат</label>
+            <select id="r-standalone">
+              <option value="">Любой</option>
+              <option value="true">Только одиночки</option>
+              <option value="false">Только циклы</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-inline">
+          <input type="checkbox" id="r-exclude-dropped" checked>
+          <span>Не включать заброшенные</span>
+        </label>
+
+        <div id="roulette-pool-info" class="hint-msg"></div>
+
+        <!-- Лента рулетки -->
+        <div class="roulette-viewport">
+          <div class="roulette-pointer"></div>
+          <div id="roulette-track" class="roulette-track">
+            <div class="roulette-placeholder">Нажми «Крутить», чтобы выбрать книгу ✨</div>
+          </div>
+        </div>
+
+        <!-- Победитель -->
+        <div id="roulette-winner" class="roulette-winner hidden"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary btn-full" id="spin-roulette-btn">Крутить рулетку</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Библиотеки через CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
