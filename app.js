@@ -1278,8 +1278,36 @@ async function lookupISBN(rawIsbn) {
     edgeDiag = ` [Сеть: ${err.message}]`;
   }
 
+  // Резерв через Google Books напрямую из браузера (без 429 и без транслита)
   if (!found) {
-    statusEl.textContent = `Книга не найдена на русском — заполни поля вручную.${edgeDiag}`;
+    const isRuIsbn = /^9785|^9795/.test(isbn) || (isbn.length === 10 && isbn.startsWith('5'));
+    const hasCyr = (s) => /[а-яё]/i.test(s || '');
+    const langMap = { ru: 'Русский', en: 'Английский', ja: 'Японский', fr: 'Французский', de: 'Немецкий' };
+
+    try {
+      const gRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+      if (gRes.ok) {
+        const gData = await gRes.json();
+        const v = gData.items?.[0]?.volumeInfo;
+        if (v && (!isRuIsbn || hasCyr(v.title))) {
+          found = {
+            title: v.title || '',
+            author: (v.authors || []).join(', '),
+            publisher: (!isRuIsbn || hasCyr(v.publisher)) ? (v.publisher || '') : '',
+            genres: isRuIsbn ? [] : (v.categories || []),
+            language: langMap[v.language] || (isRuIsbn ? 'Русский' : ''),
+            series: '',
+            cycle_name: '',
+            cover: (v.imageLinks?.thumbnail || '').replace('http://', 'https://')
+          };
+          sourcesLabel = ' (Google Books)';
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!found) {
+    statusEl.textContent = `Книга не найдена — заполни поля вручную.${edgeDiag}`;
     return;
   }
 
