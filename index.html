@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -334,10 +334,15 @@
           </div>
         </div>
 
-        <div class="field">
-          <label for="book-title">Название *</label>
-          <input type="text" id="book-title" required>
+        <div class="isbn-box">
+          <div class="field" style="flex: 1; margin: 0;">
+            <label for="book-title">Название *</label>
+            <input type="text" id="book-title" required placeholder="Введи название и нажми 🔍">
+          </div>
+          <button type="button" class="btn btn-soft" id="search-title-btn" title="Найти книгу по названию">🔍</button>
         </div>
+        <div id="title-search-status" class="hint-msg hidden"></div>
+        <div id="title-search-results" class="search-results-box hidden"></div>
 
         <div class="field">
           <label>Автор *</label>
@@ -401,6 +406,6 @@
   <!-- Библиотеки через CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
