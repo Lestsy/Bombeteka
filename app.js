@@ -950,6 +950,8 @@ function openBookModal(book = null) {
   state.isCompressingCover = false;
   $('book-form').reset();
   $('isbn-status').classList.add('hidden');
+  $('title-search-status').classList.add('hidden');
+  $('title-search-results').classList.add('hidden');
   $('book-form-error').classList.add('hidden');
   setCoverStatus('');
 
@@ -1234,6 +1236,26 @@ $('book-form').addEventListener('submit', async (e) => {
 // Поиск по ISBN (FantLab + FindBook + Библиопоиск + Google + OpenLibrary)
 // ==========================================
 
+function applyFoundBookToForm(found) {
+  if (found.title) $('book-title').value = found.title;
+  if (found.author) combos.author.setValue(found.author);
+  if (found.publisher) combos.publisher.setValue(found.publisher);
+  if (found.series) combos.series.setValue(found.series);
+  if (found.cycle_name) {
+    $('book-standalone').checked = false;
+    toggleCycleField();
+    combos.cycle.setValue(found.cycle_name);
+  }
+  if (found.language) combos.language.setValue(found.language);
+  if (Array.isArray(found.genres) && found.genres.length) combos.genres.setValue(found.genres);
+  if (found.cover) {
+    $('book-cover-url').value = found.cover;
+    state.pendingCoverBlob = null;
+    setCoverStatus('');
+    setCoverPreview(found.cover);
+  }
+}
+
 async function lookupISBN(rawIsbn) {
   const isbn = rawIsbn.replace(/[^0-9Xx]/g, '');
   const statusEl = $('isbn-status');
@@ -1278,7 +1300,6 @@ async function lookupISBN(rawIsbn) {
     edgeDiag = ` [Сеть: ${err.message}]`;
   }
 
-  // Резерв через Google Books напрямую из браузера (без 429 и без транслита)
   if (!found) {
     const isRuIsbn = /^9785|^9795/.test(isbn) || (isbn.length === 10 && isbn.startsWith('5'));
     const hasCyr = (s) => /[а-яё]/i.test(s || '');
@@ -1307,31 +1328,81 @@ async function lookupISBN(rawIsbn) {
   }
 
   if (!found) {
-    statusEl.textContent = `Книга не найдена — заполни поля вручную.${edgeDiag}`;
+    statusEl.textContent = `Не нашлось по ISBN — попробуй поиск по названию ниже (кнопка 🔍).${edgeDiag}`;
     return;
   }
 
-  if (found.title) $('book-title').value = found.title;
-  if (found.author) combos.author.setValue(found.author);
-  if (found.publisher) combos.publisher.setValue(found.publisher);
-  if (found.series) combos.series.setValue(found.series);
-  if (found.cycle_name) {
-    $('book-standalone').checked = false;
-    toggleCycleField();
-    combos.cycle.setValue(found.cycle_name);
-  }
-  if (found.language) combos.language.setValue(found.language);
-  if (Array.isArray(found.genres) && found.genres.length) combos.genres.setValue(found.genres);
-  if (found.cover) {
-    $('book-cover-url').value = found.cover;
-    state.pendingCoverBlob = null;
-    setCoverStatus('');
-    setCoverPreview(found.cover);
-  }
+  applyFoundBookToForm(found);
   statusEl.textContent = `Данные подгружены${sourcesLabel}! Проверь и дополни, если нужно.`;
 }
 
+async function searchBooksByTitle() {
+  const query = $('book-title').value.trim();
+  const statusEl = $('title-search-status');
+  const box = $('title-search-results');
+
+  if (query.length < 2) {
+    statusEl.textContent = 'Введи хотя бы пару слов из названия книги';
+    statusEl.classList.remove('hidden');
+    box.classList.add('hidden');
+    return;
+  }
+
+  statusEl.textContent = 'Ищу в Литрес, Лабиринте и FantLab...';
+  statusEl.classList.remove('hidden');
+  box.classList.add('hidden');
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/bright-endpoint`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_KEY
+      },
+      body: JSON.stringify({ query })
+    });
+
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const items = data?.items || [];
+
+    if (!items.length) {
+      statusEl.textContent = 'Ничего не нашлось — попробуй короче (без подзаголовка).';
+      return;
+    }
+
+    statusEl.textContent = `Найдено вариантов: ${items.length}. Нажми на нужную книгу:`;
+    box.innerHTML = items.map((item, idx) => `
+      <button type="button" class="search-result-item" data-idx="${idx}">
+        <div class="search-result-cover">
+          ${item.cover ? `<img src="${esc(item.cover)}" alt="">` : '📖'}
+        </div>
+        <div class="search-result-info">
+          <div class="search-result-title">${esc(item.title)}</div>
+          <div class="search-result-meta">
+            ${esc([item.author, item.publisher, item.source].filter(Boolean).join(' · '))}
+          </div>
+        </div>
+      </button>
+    `).join('');
+
+    box.querySelectorAll('.search-result-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const picked = items[Number(btn.dataset.idx)];
+        applyFoundBookToForm(picked);
+        box.classList.add('hidden');
+        statusEl.textContent = `Подгружено из ${picked.source || 'каталога'}! Проверь поля и нажми «Сохранить».`;
+      });
+    });
+
+    box.classList.remove('hidden');
+  } catch (err) {
+    statusEl.textContent = `Ошибка поиска: ${err.message}`;
+  }
+}
+
 $('fetch-isbn-btn').addEventListener('click', () => lookupISBN($('book-isbn').value));
+$('search-title-btn').addEventListener('click', searchBooksByTitle);
 
 // Сканер штрихкодов
 $('scan-barcode-btn').addEventListener('click', async () => {
