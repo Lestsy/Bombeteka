@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -40,249 +40,261 @@
   <!-- Основное приложение -->
   <div id="app-screen" class="app-screen hidden">
 
+    <!-- Единая шапка (на десктопе слева бренд + навигация, справа юзер + «+ Книга») -->
+    <header class="app-header">
+      <div class="app-header-left">
+        <span class="brand-title">☁️ Бомбетека</span>
+        <nav class="bottom-nav" id="bottom-nav" aria-label="Навигация">
+          <div class="bottom-nav-inner">
+            <button type="button" class="nav-btn active" data-tab="home">
+              <span class="nav-icon">📚</span>
+              <span class="nav-label">Главная</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="roulette">
+              <span class="nav-icon">🎲</span>
+              <span class="nav-label">Рулетка</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="settings">
+              <span class="nav-icon">⚙️</span>
+              <span class="nav-label">Настройки</span>
+            </button>
+          </div>
+        </nav>
+      </div>
+      <div class="app-header-right">
+        <span id="current-user-badge" class="user-badge"></span>
+        <button class="btn btn-primary" id="open-add-btn">+ Книга</button>
+      </div>
+    </header>
+
     <!-- ВКЛАДКА: ГЛАВНАЯ -->
     <section id="tab-home" class="tab-view">
-      <header class="topbar">
-        <div class="topbar-left">
-          <span class="brand-title">☁️ Бомбетека</span>
-          <span id="current-user-badge" class="user-badge"></span>
-        </div>
-        <div class="topbar-actions">
-          <button class="btn btn-primary" id="open-add-btn">+ Книга</button>
-        </div>
-      </header>
+      <div class="home-layout">
 
-      <!-- Быстрое разделение по хозяину -->
-      <div class="owner-tabs" id="owner-tabs">
-        <button class="owner-tab active" data-owner="Все">Все</button>
-        <button class="owner-tab" data-owner="Леся"><span class="dot dot-lesya"></span>Леся</button>
-        <button class="owner-tab" data-owner="Саша"><span class="dot dot-sasha"></span>Саша</button>
-        <button class="owner-tab" data-owner="Общая"><span class="dot dot-shared"></span>Общие</button>
+        <!-- Панель фильтров (на десктопе всегда открыта слева, на телефоне по кнопке) -->
+        <aside id="filters-panel" class="filters-panel hidden">
+          <div class="filters-header">
+            <h3 class="filters-title">Фильтры</h3>
+            <button type="button" class="btn btn-soft btn-sm" id="reset-filters-btn">Сбросить</button>
+          </div>
+          <div class="filters-grid">
+            <div class="field">
+              <label>Жанр</label>
+              <div id="filter-genre"></div>
+            </div>
+            <div class="field">
+              <label>Автор</label>
+              <div id="filter-author"></div>
+            </div>
+            <div class="field">
+              <label>Издательство</label>
+              <div id="filter-publisher"></div>
+            </div>
+            <div class="field">
+              <label>Цикл</label>
+              <div id="filter-cycle"></div>
+            </div>
+            <div class="field">
+              <label>Серия</label>
+              <div id="filter-series"></div>
+            </div>
+            <div class="field">
+              <label>Язык</label>
+              <select id="filter-language"><option value="">Все</option></select>
+            </div>
+            <div class="field">
+              <label>Формат</label>
+              <select id="filter-standalone">
+                <option value="">Любой</option>
+                <option value="true">Только одиночки</option>
+                <option value="false">Только циклы</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Моё прочтение</label>
+              <select id="filter-read">
+                <option value="">Все</option>
+                <option value="false">Непрочитанные</option>
+                <option value="true">Прочитанные</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Мой статус</label>
+              <select id="filter-status">
+                <option value="">Любой</option>
+                <option value="—">—</option>
+                <option value="В процессе">В процессе</option>
+                <option value="Заброшена">Заброшена</option>
+              </select>
+            </div>
+          </div>
+          <div class="filters-footer">
+            <span id="books-count" class="muted"></span>
+          </div>
+        </aside>
+
+        <!-- Основная колонка со списком книг -->
+        <div class="home-main">
+          <!-- Быстрое разделение по хозяину -->
+          <div class="owner-tabs" id="owner-tabs">
+            <button class="owner-tab active" data-owner="Все">Все</button>
+            <button class="owner-tab" data-owner="Леся"><span class="dot dot-lesya"></span>Леся</button>
+            <button class="owner-tab" data-owner="Саша"><span class="dot dot-sasha"></span>Саша</button>
+            <button class="owner-tab" data-owner="Общая"><span class="dot dot-shared"></span>Общие</button>
+          </div>
+
+          <!-- Поиск, дубликаты и мобильная кнопка фильтров -->
+          <div class="toolbar">
+            <div class="search-box">
+              <input type="search" id="search-input" placeholder="Поиск по названию, автору, серии, циклу...">
+            </div>
+            <button type="button" class="btn btn-soft" id="duplicates-btn" title="Показать одинаковые книги">Дубликаты</button>
+            <button type="button" class="btn btn-soft mobile-only-btn" id="toggle-filters-btn">Фильтры</button>
+          </div>
+
+          <div class="sort-row">
+            <span id="books-count-top" class="muted"></span>
+            <label class="sort-control">
+              <span class="muted">Сортировка:</span>
+              <select id="sort-select">
+                <option value="newest">Сначала новые</option>
+                <option value="oldest">Сначала старые</option>
+                <option value="alpha">По алфавиту (Автор → Название)</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- Плашка режима дубликатов -->
+          <div id="duplicates-banner" class="duplicates-banner hidden">
+            <span id="duplicates-banner-text"></span>
+            <button type="button" class="btn btn-soft btn-sm" id="exit-duplicates-btn">Показать все книги</button>
+          </div>
+
+          <!-- Список книг -->
+          <main class="books-container">
+            <div id="books-grid" class="books-grid"></div>
+            <div id="empty-state" class="empty-state hidden">
+              <div class="empty-icon">📖</div>
+              <p id="empty-state-text">Книг пока нет или ничего не нашлось</p>
+            </div>
+          </main>
+        </div>
+
       </div>
-
-      <!-- Поиск и кнопка фильтров -->
-      <div class="toolbar">
-        <div class="search-box">
-          <input type="search" id="search-input" placeholder="Поиск по названию, автору, серии, циклу...">
-        </div>
-        <button class="btn btn-soft" id="toggle-filters-btn">Фильтры</button>
-      </div>
-
-      <div class="sort-row">
-        <span id="books-count-top" class="muted"></span>
-        <label class="sort-control">
-          <span class="muted">Сортировка:</span>
-          <select id="sort-select">
-            <option value="newest">Сначала новые</option>
-            <option value="oldest">Сначала старые</option>
-            <option value="alpha">По алфавиту (Автор → Название)</option>
-          </select>
-        </label>
-      </div>
-
-      <!-- Панель фильтров (с поиском по жанру, автору, издательству, серии и циклу) -->
-      <div id="filters-panel" class="filters-panel hidden">
-        <div class="filters-grid">
-          <div class="field">
-            <label>Жанр</label>
-            <div id="filter-genre"></div>
-          </div>
-          <div class="field">
-            <label>Автор</label>
-            <div id="filter-author"></div>
-          </div>
-          <div class="field">
-            <label>Издательство</label>
-            <div id="filter-publisher"></div>
-          </div>
-          <div class="field">
-            <label>Цикл</label>
-            <div id="filter-cycle"></div>
-          </div>
-          <div class="field">
-            <label>Серия</label>
-            <div id="filter-series"></div>
-          </div>
-          <div class="field">
-            <label>Язык</label>
-            <select id="filter-language"><option value="">Все</option></select>
-          </div>
-          <div class="field">
-            <label>Формат</label>
-            <select id="filter-standalone">
-              <option value="">Любой</option>
-              <option value="true">Только одиночки</option>
-              <option value="false">Только циклы</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Моё прочтение</label>
-            <select id="filter-read">
-              <option value="">Все</option>
-              <option value="false">Непрочитанные</option>
-              <option value="true">Прочитанные</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Мой статус</label>
-            <select id="filter-status">
-              <option value="">Любой</option>
-              <option value="—">—</option>
-              <option value="В процессе">В процессе</option>
-              <option value="Заброшена">Заброшена</option>
-            </select>
-          </div>
-        </div>
-        <div class="filters-footer">
-          <span id="books-count" class="muted"></span>
-          <button class="btn btn-soft btn-sm" id="reset-filters-btn">Сбросить фильтры</button>
-        </div>
-      </div>
-
-      <!-- Список книг -->
-      <main class="books-container">
-        <div id="books-grid" class="books-grid"></div>
-        <div id="empty-state" class="empty-state hidden">
-          <div class="empty-icon">📖</div>
-          <p>Книг пока нет или ничего не нашлось</p>
-        </div>
-      </main>
     </section>
 
     <!-- ВКЛАДКА: РУЛЕТКА -->
     <section id="tab-roulette" class="tab-view hidden">
-      <header class="topbar">
-        <div class="topbar-left">
-          <span class="brand-title">🎲 Книжная рулетка</span>
-        </div>
-      </header>
+      <div class="centered-view centered-wide">
+        <h2 class="page-heading">🎲 Книжная рулетка</h2>
+        <div class="card-section">
+          <p class="muted" style="margin-top:0;">
+            Выбирает случайную книгу из <strong>твоих непрочитанных</strong>. Для циклов в рулетке участвует только первая непрочитанная часть.
+          </p>
 
-      <div class="card-section">
-        <p class="muted" style="margin-top:0;">Выбирает случайную книгу из <strong>твоих непрочитанных</strong>.</p>
-
-        <div class="filters-grid roulette-filters">
-          <div class="field">
-            <label>Хозяин</label>
-            <select id="r-owner">
-              <option value="Все">Все</option>
-              <option value="Леся">Леся</option>
-              <option value="Саша">Саша</option>
-              <option value="Общая">Общие</option>
-            </select>
+          <div class="filters-grid roulette-filters">
+            <div class="field">
+              <label>Хозяин</label>
+              <select id="r-owner">
+                <option value="Все">Все</option>
+                <option value="Леся">Леся</option>
+                <option value="Саша">Саша</option>
+                <option value="Общая">Общие</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Жанр</label>
+              <div id="r-genre"></div>
+            </div>
+            <div class="field">
+              <label>Язык</label>
+              <select id="r-language"><option value="">Любой</option></select>
+            </div>
+            <div class="field">
+              <label>Формат</label>
+              <select id="r-standalone">
+                <option value="">Любой</option>
+                <option value="true">Только одиночки</option>
+                <option value="false">Только циклы</option>
+              </select>
+            </div>
           </div>
-          <div class="field">
-            <label>Жанр</label>
-            <div id="r-genre"></div>
+
+          <label class="checkbox-inline">
+            <input type="checkbox" id="r-exclude-dropped" checked>
+            <span>Не включать заброшенные</span>
+          </label>
+
+          <div id="roulette-pool-info" class="hint-msg"></div>
+
+          <div class="roulette-viewport">
+            <div class="roulette-pointer"></div>
+            <div id="roulette-track" class="roulette-track">
+              <div class="roulette-placeholder">Нажми «Крутить», чтобы выбрать книгу ✨</div>
+            </div>
           </div>
-          <div class="field">
-            <label>Язык</label>
-            <select id="r-language"><option value="">Любой</option></select>
+
+          <div id="roulette-winner" class="roulette-winner hidden"></div>
+
+          <div style="margin-top: 14px;">
+            <button type="button" class="btn btn-primary btn-full" id="spin-roulette-btn">Крутить рулетку</button>
           </div>
-          <div class="field">
-            <label>Формат</label>
-            <select id="r-standalone">
-              <option value="">Любой</option>
-              <option value="true">Только одиночки</option>
-              <option value="false">Только циклы</option>
-            </select>
-          </div>
-        </div>
-
-        <label class="checkbox-inline">
-          <input type="checkbox" id="r-exclude-dropped" checked>
-          <span>Не включать заброшенные</span>
-        </label>
-
-        <div id="roulette-pool-info" class="hint-msg"></div>
-
-        <div class="roulette-viewport">
-          <div class="roulette-pointer"></div>
-          <div id="roulette-track" class="roulette-track">
-            <div class="roulette-placeholder">Нажми «Крутить», чтобы выбрать книгу ✨</div>
-          </div>
-        </div>
-
-        <div id="roulette-winner" class="roulette-winner hidden"></div>
-
-        <div style="margin-top: 14px;">
-          <button type="button" class="btn btn-primary btn-full" id="spin-roulette-btn">Крутить рулетку</button>
         </div>
       </div>
     </section>
 
     <!-- ВКЛАДКА: НАСТРОЙКИ -->
     <section id="tab-settings" class="tab-view hidden">
-      <header class="topbar">
-        <div class="topbar-left">
-          <span class="brand-title">⚙️ Настройки</span>
-        </div>
-      </header>
-
-      <div class="settings-stack">
-        <div class="card-section">
-          <h3 class="section-title">Оформление (тема)</h3>
-          <div class="theme-picker" id="theme-picker">
-            <button type="button" class="theme-option" data-theme="blue">
-              <span class="theme-swatch swatch-blue"></span>
-              <span>Голубая</span>
-            </button>
-            <button type="button" class="theme-option" data-theme="peach">
-              <span class="theme-swatch swatch-peach"></span>
-              <span>Персиковая</span>
-            </button>
-            <button type="button" class="theme-option" data-theme="dark">
-              <span class="theme-swatch swatch-dark"></span>
-              <span>Тёмная</span>
-            </button>
+      <div class="centered-view">
+        <h2 class="page-heading">⚙️ Настройки</h2>
+        <div class="settings-stack">
+          <div class="card-section">
+            <h3 class="section-title">Оформление (тема)</h3>
+            <div class="theme-picker" id="theme-picker">
+              <button type="button" class="theme-option" data-theme="blue">
+                <span class="theme-swatch swatch-blue"></span>
+                <span>Голубая</span>
+              </button>
+              <button type="button" class="theme-option" data-theme="peach">
+                <span class="theme-swatch swatch-peach"></span>
+                <span>Персиковая</span>
+              </button>
+              <button type="button" class="theme-option" data-theme="dark">
+                <span class="theme-swatch swatch-dark"></span>
+                <span>Тёмная</span>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div class="card-section">
-          <h3 class="section-title">Отображение книг на главной</h3>
-          <div class="segmented" id="view-mode-picker">
-            <button type="button" class="segmented-btn" data-view="grid">🗂 Карточки</button>
-            <button type="button" class="segmented-btn" data-view="list">☰ Строчки</button>
+          <div class="card-section">
+            <h3 class="section-title">Отображение книг на главной</h3>
+            <div class="segmented" id="view-mode-picker">
+              <button type="button" class="segmented-btn" data-view="grid">🗂 Карточки</button>
+              <button type="button" class="segmented-btn" data-view="list">☰ Строчки</button>
+            </div>
           </div>
-        </div>
 
-        <div class="card-section">
-          <h3 class="section-title">Сжатие загружаемых обложек</h3>
-          <p class="muted" style="margin-top:0;font-size:0.84rem;">Фото сжимается в браузере перед отправкой, чтобы загружаться за секунду и не занимать лишнее место.</p>
-          <div class="segmented segmented-3" id="cover-quality-picker">
-            <button type="button" class="segmented-btn" data-quality="low">Эконом</button>
-            <button type="button" class="segmented-btn" data-quality="medium">Стандарт</button>
-            <button type="button" class="segmented-btn" data-quality="high">Высокое</button>
+          <div class="card-section">
+            <h3 class="section-title">Сжатие загружаемых обложек</h3>
+            <p class="muted" style="margin-top:0;font-size:0.84rem;">Фото сжимается в браузере перед отправкой, чтобы загружаться за секунду и не занимать лишнее место.</p>
+            <div class="segmented segmented-3" id="cover-quality-picker">
+              <button type="button" class="segmented-btn" data-quality="low">Эконом</button>
+              <button type="button" class="segmented-btn" data-quality="medium">Стандарт</button>
+              <button type="button" class="segmented-btn" data-quality="high">Высокое</button>
+            </div>
           </div>
-        </div>
 
-        <div class="card-section">
-          <h3 class="section-title">Аккаунт</h3>
-          <p class="muted" id="settings-account-info" style="margin-top:0;"></p>
-          <button type="button" class="btn btn-danger btn-full" id="logout-btn">Выйти из аккаунта</button>
+          <div class="card-section">
+            <h3 class="section-title">Аккаунт</h3>
+            <p class="muted" id="settings-account-info" style="margin-top:0;"></p>
+            <button type="button" class="btn btn-danger btn-full" id="logout-btn">Выйти из аккаунта</button>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- Кнопка наверх -->
     <button type="button" id="scroll-top-btn" class="scroll-top-btn hidden" title="Наверх" aria-label="Наверх">↑</button>
-
-    <!-- Нижнее меню навигации -->
-    <nav class="bottom-nav" id="bottom-nav">
-      <div class="bottom-nav-inner">
-        <button type="button" class="nav-btn active" data-tab="home">
-          <span class="nav-icon">📚</span>
-          <span class="nav-label">Главная</span>
-        </button>
-        <button type="button" class="nav-btn" data-tab="roulette">
-          <span class="nav-icon">🎲</span>
-          <span class="nav-label">Рулетка</span>
-        </button>
-        <button type="button" class="nav-btn" data-tab="settings">
-          <span class="nav-icon">⚙️</span>
-          <span class="nav-label">Настройки</span>
-        </button>
-      </div>
-    </nav>
   </div>
 
   <!-- Шторка просмотра книги (снизу на телефоне, по центру на десктопе) -->
@@ -334,6 +346,7 @@
           </div>
         </div>
 
+        <!-- Название + поиск по названию -->
         <div class="isbn-box">
           <div class="field" style="flex: 1; margin: 0;">
             <label for="book-title">Название *</label>
@@ -379,7 +392,7 @@
           <div id="combo-series"></div>
         </div>
 
-        <!-- Тумблер Одиночка + Цикл -->
+        <!-- Тумблер Одиночка + Цикл и номер части -->
         <div class="toggle-row">
           <span>Одиночная книга</span>
           <label class="switch">
@@ -388,9 +401,15 @@
           </label>
         </div>
 
-        <div class="field hidden" id="cycle-field-wrap">
-          <label>Название цикла</label>
-          <div id="combo-cycle"></div>
+        <div class="cycle-row hidden" id="cycle-field-wrap">
+          <div class="field">
+            <label>Название цикла</label>
+            <div id="combo-cycle"></div>
+          </div>
+          <div class="field">
+            <label for="book-cycle-number">Часть №</label>
+            <input type="number" id="book-cycle-number" step="any" min="0" placeholder="1">
+          </div>
         </div>
 
         <div id="book-form-error" class="error-msg hidden"></div>
@@ -406,6 +425,6 @@
   <!-- Библиотеки через CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
