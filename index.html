@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -60,7 +60,7 @@
         <button class="owner-tab" data-owner="Общая"><span class="dot dot-shared"></span>Общие</button>
       </div>
 
-      <!-- Поиск, сортировка и кнопка фильтров -->
+      <!-- Поиск и кнопка фильтров -->
       <div class="toolbar">
         <div class="search-box">
           <input type="search" id="search-input" placeholder="Поиск по названию, автору, серии, циклу...">
@@ -80,32 +80,32 @@
         </label>
       </div>
 
-      <!-- Панель фильтров -->
+      <!-- Панель фильтров (с поиском по жанру, автору, издательству, серии и циклу) -->
       <div id="filters-panel" class="filters-panel hidden">
         <div class="filters-grid">
           <div class="field">
             <label>Жанр</label>
-            <select id="filter-genre"><option value="">Все</option></select>
+            <div id="filter-genre"></div>
           </div>
           <div class="field">
             <label>Автор</label>
-            <select id="filter-author"><option value="">Все</option></select>
+            <div id="filter-author"></div>
+          </div>
+          <div class="field">
+            <label>Издательство</label>
+            <div id="filter-publisher"></div>
+          </div>
+          <div class="field">
+            <label>Цикл</label>
+            <div id="filter-cycle"></div>
+          </div>
+          <div class="field">
+            <label>Серия</label>
+            <div id="filter-series"></div>
           </div>
           <div class="field">
             <label>Язык</label>
             <select id="filter-language"><option value="">Все</option></select>
-          </div>
-          <div class="field">
-            <label>Издательство</label>
-            <select id="filter-publisher"><option value="">Все</option></select>
-          </div>
-          <div class="field">
-            <label>Серия</label>
-            <select id="filter-series"><option value="">Все</option></select>
-          </div>
-          <div class="field">
-            <label>Цикл</label>
-            <select id="filter-cycle"><option value="">Все</option></select>
           </div>
           <div class="field">
             <label>Формат</label>
@@ -172,7 +172,7 @@
           </div>
           <div class="field">
             <label>Жанр</label>
-            <select id="r-genre"><option value="">Любой</option></select>
+            <div id="r-genre"></div>
           </div>
           <div class="field">
             <label>Язык</label>
@@ -195,7 +195,6 @@
 
         <div id="roulette-pool-info" class="hint-msg"></div>
 
-        <!-- Лента рулетки -->
         <div class="roulette-viewport">
           <div class="roulette-pointer"></div>
           <div id="roulette-track" class="roulette-track">
@@ -203,7 +202,6 @@
           </div>
         </div>
 
-        <!-- Победитель -->
         <div id="roulette-winner" class="roulette-winner hidden"></div>
 
         <div style="margin-top: 14px;">
@@ -244,6 +242,16 @@
           <div class="segmented" id="view-mode-picker">
             <button type="button" class="segmented-btn" data-view="grid">🗂 Карточки</button>
             <button type="button" class="segmented-btn" data-view="list">☰ Строчки</button>
+          </div>
+        </div>
+
+        <div class="card-section">
+          <h3 class="section-title">Сжатие загружаемых обложек</h3>
+          <p class="muted" style="margin-top:0;font-size:0.84rem;">Фото сжимается в браузере перед отправкой, чтобы загружаться за секунду и не занимать лишнее место.</p>
+          <div class="segmented segmented-3" id="cover-quality-picker">
+            <button type="button" class="segmented-btn" data-quality="low">Эконом</button>
+            <button type="button" class="segmented-btn" data-quality="medium">Стандарт</button>
+            <button type="button" class="segmented-btn" data-quality="high">Высокое</button>
           </div>
         </div>
 
@@ -320,6 +328,7 @@
           <div class="cover-controls">
             <label class="btn btn-soft btn-sm" for="book-cover-file">Загрузить фото</label>
             <input type="file" id="book-cover-file" accept="image/*" class="hidden">
+            <div id="cover-status" class="cover-status hidden"></div>
             <input type="url" id="book-cover-url" placeholder="Или ссылка на обложку">
             <button type="button" class="btn-link" id="clear-cover-btn">Убрать обложку</button>
           </div>
@@ -392,6 +401,6 @@
   <!-- Библиотеки через CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
