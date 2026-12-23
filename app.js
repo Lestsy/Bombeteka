@@ -1317,6 +1317,9 @@ async function lookupISBN(rawIsbn) {
   }
   statusEl.textContent = `Данные подгружены${sourcesLabel}! Проверь и дополни, если нужно.`;
 }
+
+$('fetch-isbn-btn').addEventListener('click', () => lookupISBN($('book-isbn').value));
+
 // Сканер штрихкодов
 $('scan-barcode-btn').addEventListener('click', async () => {
   if (state.scanner) return stopScanner();
