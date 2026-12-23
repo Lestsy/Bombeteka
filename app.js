@@ -23,10 +23,12 @@ const state = {
 
 // Хелперы
 const $ = (id) => document.getElementById(id);
-const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({
-  '&': '&', '<': '<', '>': '>', '"': '"', "'": '''
-}[m]));
-
+const esc = (str) => String(str ?? '')
+  .replace(/&/g, '&' + 'amp;')
+  .replace(/</g, '&' + 'lt;')
+  .replace(/>/g, '&' + 'gt;')
+  .replace(/"/g, '&' + 'quot;')
+  .replace(/'/g, '&' + '#39;');
 function getDotClass(owner) {
   if (owner === 'Леся') return 'dot-lesya';
   if (owner === 'Саша') return 'dot-sasha';
