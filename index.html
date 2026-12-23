@@ -12,14 +12,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
+  <div id="theme-ambient" class="theme-ambient" aria-hidden="true"></div>
+  
   <!-- Экран входа -->
   <div id="auth-screen" class="auth-screen">
     <div class="auth-card">
-      <div class="auth-logo">☁️📚</div>
+      <div class="auth-logo" id="auth-logo">☁️📚</div>
       <h1>Бомбетека</h1>
       <p class="auth-subtitle">Домашняя библиотека Леси и Саши</p>
       <form id="login-form">
@@ -43,7 +45,7 @@
     <!-- Единая шапка (на десктопе слева бренд + навигация, справа юзер + «+ Книга») -->
     <header class="app-header">
       <div class="app-header-left">
-        <span class="brand-title">☁️ Бомбетека</span>
+        <span class="brand-title"><span id="brand-icon">☁️</span> Бомбетека</span>
         <nav class="bottom-nav" id="bottom-nav" aria-label="Навигация">
           <div class="bottom-nav-inner">
             <button type="button" class="nav-btn active" data-tab="home">
@@ -250,19 +252,48 @@
         <div class="settings-stack">
           <div class="card-section">
             <h3 class="section-title">Оформление (тема)</h3>
+
+            <div class="theme-group-label">Базовые</div>
             <div class="theme-picker" id="theme-picker">
               <button type="button" class="theme-option" data-theme="blue">
-                <span class="theme-swatch swatch-blue"></span>
+                <span class="theme-swatch swatch-blue">☁️</span>
                 <span>Голубая</span>
               </button>
               <button type="button" class="theme-option" data-theme="peach">
-                <span class="theme-swatch swatch-peach"></span>
+                <span class="theme-swatch swatch-peach">🌸</span>
                 <span>Персиковая</span>
               </button>
               <button type="button" class="theme-option" data-theme="dark">
-                <span class="theme-swatch swatch-dark"></span>
+                <span class="theme-swatch swatch-dark">🌙</span>
                 <span>Тёмная</span>
               </button>
+
+              <div class="theme-group-label theme-group-span">Зимние и новогодние</div>
+
+              <button type="button" class="theme-option theme-option-wide" data-theme="pine">
+                <span class="theme-swatch swatch-pine">🎄</span>
+                <span>Хвойный вечер</span>
+              </button>
+              <button type="button" class="theme-option theme-option-wide" data-theme="gingerbread">
+                <span class="theme-swatch swatch-gingerbread">🍪</span>
+                <span>Имбирный пряник</span>
+              </button>
+              <button type="button" class="theme-option theme-option-wide" data-theme="mulled">
+                <span class="theme-swatch swatch-mulled">🍷</span>
+                <span>Глинтвейн</span>
+              </button>
+              <button type="button" class="theme-option theme-option-wide" data-theme="frost">
+                <span class="theme-swatch swatch-frost">❄️</span>
+                <span>Морозное утро</span>
+              </button>
+            </div>
+
+            <div class="toggle-row theme-anim-toggle">
+              <span>Анимации, снег и гирлянда</span>
+              <label class="switch">
+                <input type="checkbox" id="animations-toggle" checked>
+                <span class="slider"></span>
+              </label>
             </div>
           </div>
 
@@ -425,6 +456,6 @@
   <!-- Библиотеки через CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
