@@ -1247,14 +1247,35 @@ async function lookupISBN(rawIsbn) {
 
   let found = null;
   let sourcesLabel = '';
+  let edgeDiag = '';
 
   try {
-    const { data, error } = await db.functions.invoke('isbn-lookup', { body: { isbn } });
-    if (!error && data?.found && data.book) {
-      found = data.book;
-      if (data.sources?.length) sourcesLabel = ` (${data.sources.join(', ')})`;
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/isbn-lookup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_KEY
+      },
+      body: JSON.stringify({ isbn })
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      console.log('ISBN lookup debug:', data);
+      if (data?.found && data.book) {
+        found = data.book;
+        if (data.sources?.length) sourcesLabel = ` (${data.sources.join(', ')})`;
+      } else if (data?.debug) {
+        const d = data.debug;
+        edgeDiag = ` [FantLab: ${d.fantlab || '-'}, FindBook: ${d.findbook || '-'}, Библиопоиск: ${d.bibliosearch || '-'}]`;
+      }
+    } else {
+      const errText = await res.text().catch(() => '');
+      edgeDiag = ` [Ошибка функции ${res.status}: ${errText.slice(0, 80)}]`;
     }
-  } catch (_) {}
+  } catch (err) {
+    edgeDiag = ` [Сеть: ${err.message}]`;
+  }
 
   if (!found) {
     const langMap = { ru: 'Русский', en: 'Английский', ja: 'Японский', fr: 'Французский', de: 'Немецкий' };
@@ -1278,7 +1299,7 @@ async function lookupISBN(rawIsbn) {
   }
 
   if (!found) {
-    statusEl.textContent = 'Книга не найдена в открытых базах — заполни поля вручную.';
+    statusEl.textContent = `Книга не найдена — заполни поля вручную.${edgeDiag}`;
     return;
   }
 
@@ -1296,9 +1317,6 @@ async function lookupISBN(rawIsbn) {
   }
   statusEl.textContent = `Данные подгружены${sourcesLabel}! Проверь и дополни, если нужно.`;
 }
-
-$('fetch-isbn-btn').addEventListener('click', () => lookupISBN($('book-isbn').value));
-
 // Сканер штрихкодов
 $('scan-barcode-btn').addEventListener('click', async () => {
   if (state.scanner) return stopScanner();
