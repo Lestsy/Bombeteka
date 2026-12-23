@@ -1250,7 +1250,7 @@ async function lookupISBN(rawIsbn) {
   let edgeDiag = '';
 
   try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/isbn-lookup`, {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/bright-endpoint`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
