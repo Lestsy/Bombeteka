@@ -28,8 +28,14 @@ const DEFAULT_LANGUAGES = [
 
 const THEME_COLORS = {
   blue: '#63B3ED',
-  peach: '#F59A73',
+  peach: '#F28BA8',
   dark: '#121A23'
+};
+
+const COVER_PRESETS = {
+  low: { maxWidth: 320, quality: 0.68 },
+  medium: { maxWidth: 450, quality: 0.78 },
+  high: { maxWidth: 680, quality: 0.86 }
 };
 
 // Состояние приложения
@@ -42,6 +48,7 @@ const state = {
   activeTab: 'home',
   theme: localStorage.getItem('bombeteka_theme') || 'blue',
   viewMode: localStorage.getItem('bombeteka_view') || 'grid',
+  coverQuality: localStorage.getItem('bombeteka_cover_quality') || 'medium',
   ownerTab: 'Все',
   sortBy: 'newest',
   search: '',
@@ -49,8 +56,10 @@ const state = {
     genre: '', author: '', language: '', publisher: '',
     series: '', cycle: '', standalone: '', read: '', status: ''
   },
+  rouletteGenre: '',
   activeBookId: null,
-  pendingCoverFile: null,
+  pendingCoverBlob: null,
+  isCompressingCover: false,
   scanner: null,
   isSpinning: false
 };
@@ -100,7 +109,7 @@ function getPartnerProfile() {
 }
 
 // ==========================================
-// Кастомный выпадающий список (галочки / точки + поиск + добавление)
+// Кастомный выпадающий список (для формы и фильтров)
 // ==========================================
 const allCombos = [];
 
@@ -109,9 +118,12 @@ class CustomDropdown {
     this.root = $(mountId);
     this.mode = config.mode || 'single'; // 'single' | 'multi'
     this.placeholder = config.placeholder || 'Выбрать...';
+    this.searchPlaceholder = config.searchPlaceholder || (config.allowAdd === false ? 'Поиск...' : 'Поиск или ввести своё...');
     this.allowEmpty = config.allowEmpty !== false;
+    this.allowAdd = config.allowAdd !== false;
     this.emptyLabel = config.emptyLabel || 'Не указано';
     this.onAddNew = config.onAddNew || null;
+    this.onChange = config.onChange || null;
     this.options = [];
     this.value = this.mode === 'multi' ? [] : '';
     this.isOpen = false;
@@ -124,7 +136,7 @@ class CustomDropdown {
         <span class="combo-arrow">▾</span>
       </button>
       <div class="combo-menu hidden">
-        <input type="search" class="combo-search" placeholder="Поиск или ввести своё...">
+        <input type="search" class="combo-search" placeholder="${esc(this.searchPlaceholder)}">
         <div class="combo-list"></div>
         <button type="button" class="combo-add-btn hidden"></button>
       </div>
@@ -145,7 +157,7 @@ class CustomDropdown {
     this.searchEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (!this.addBtn.classList.contains('hidden')) {
+        if (this.allowAdd && !this.addBtn.classList.contains('hidden')) {
           this.addBtn.click();
         }
       }
@@ -165,15 +177,17 @@ class CustomDropdown {
     if (this.mode === 'multi') {
       const arr = Array.isArray(val) ? val.map(x => String(x).trim()).filter(Boolean) : [];
       this.value = [...new Set(arr)];
-      arr.forEach(item => {
-        if (!this.options.some(o => o.toLowerCase() === item.toLowerCase())) {
-          this.options = sortRu([...this.options, item]);
-        }
-      });
+      if (this.allowAdd) {
+        arr.forEach(item => {
+          if (!this.options.some(o => o.toLowerCase() === item.toLowerCase())) {
+            this.options = sortRu([...this.options, item]);
+          }
+        });
+      }
     } else {
       const str = String(val || '').trim();
       this.value = str;
-      if (str && !this.options.some(o => o.toLowerCase() === str.toLowerCase())) {
+      if (this.allowAdd && str && !this.options.some(o => o.toLowerCase() === str.toLowerCase())) {
         this.options = sortRu([...this.options, str]);
       }
     }
@@ -193,6 +207,9 @@ class CustomDropdown {
     this.root.classList.add('open');
     this.menu.classList.remove('hidden');
     this.renderList();
+    if (window.innerWidth >= 768) {
+      this.searchEl.focus();
+    }
   }
 
   close() {
@@ -258,7 +275,7 @@ class CustomDropdown {
         `;
       }).join('');
     } else if (!q) {
-      html += `<div class="combo-empty">Список пуст — введите название выше</div>`;
+      html += `<div class="combo-empty">${this.allowAdd ? 'Список пуст — введите название выше' : 'Пока пусто'}</div>`;
     } else {
       html += `<div class="combo-empty">Ничего не найдено</div>`;
     }
@@ -268,7 +285,7 @@ class CustomDropdown {
       btn.addEventListener('click', () => this.selectItem(btn.dataset.val));
     });
 
-    if (q && !exactMatch) {
+    if (this.allowAdd && q && !exactMatch) {
       this.addBtn.textContent = `+ Добавить «${this.query.trim()}»`;
       this.addBtn.classList.remove('hidden');
     } else {
@@ -290,9 +307,11 @@ class CustomDropdown {
       this.renderTrigger();
       this.close();
     }
+    if (this.onChange) this.onChange(this.getValue());
   }
 
   async handleAddNew() {
+    if (!this.allowAdd) return;
     const newVal = this.query.trim();
     if (!newVal) return;
     if (!this.options.some(o => o.toLowerCase() === newVal.toLowerCase())) {
@@ -312,6 +331,7 @@ class CustomDropdown {
       this.renderTrigger();
       this.close();
     }
+    if (this.onChange) this.onChange(this.getValue());
   }
 }
 
@@ -321,7 +341,7 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// Создаём экземпляры списков формы
+// Списки формы добавления/редактирования
 const combos = {
   author: new CustomDropdown('combo-author', {
     mode: 'single', placeholder: 'Выберите или добавьте автора', allowEmpty: false
@@ -348,6 +368,42 @@ const combos = {
   })
 };
 
+// Списки с поиском в фильтрах на главной
+const filterCombos = {
+  genre: new CustomDropdown('filter-genre', {
+    mode: 'single', placeholder: 'Все', emptyLabel: 'Все', allowAdd: false,
+    searchPlaceholder: 'Поиск жанра...',
+    onChange: (val) => { state.filters.genre = val; renderBooks(); }
+  }),
+  author: new CustomDropdown('filter-author', {
+    mode: 'single', placeholder: 'Все', emptyLabel: 'Все', allowAdd: false,
+    searchPlaceholder: 'Поиск автора...',
+    onChange: (val) => { state.filters.author = val; renderBooks(); }
+  }),
+  publisher: new CustomDropdown('filter-publisher', {
+    mode: 'single', placeholder: 'Все', emptyLabel: 'Все', allowAdd: false,
+    searchPlaceholder: 'Поиск издательства...',
+    onChange: (val) => { state.filters.publisher = val; renderBooks(); }
+  }),
+  series: new CustomDropdown('filter-series', {
+    mode: 'single', placeholder: 'Все', emptyLabel: 'Все', allowAdd: false,
+    searchPlaceholder: 'Поиск серии...',
+    onChange: (val) => { state.filters.series = val; renderBooks(); }
+  }),
+  cycle: new CustomDropdown('filter-cycle', {
+    mode: 'single', placeholder: 'Все', emptyLabel: 'Все', allowAdd: false,
+    searchPlaceholder: 'Поиск цикла...',
+    onChange: (val) => { state.filters.cycle = val; renderBooks(); }
+  })
+};
+
+// Поиск по жанру в рулетке
+const rouletteGenreCombo = new CustomDropdown('r-genre', {
+  mode: 'single', placeholder: 'Любой', emptyLabel: 'Любой', allowAdd: false,
+  searchPlaceholder: 'Поиск жанра...',
+  onChange: (val) => { state.rouletteGenre = val; updateRouletteInfo(); }
+});
+
 async function saveDictionaryItem(type, name) {
   if (!state.dictionaries[type].includes(name)) {
     state.dictionaries[type].push(name);
@@ -356,7 +412,7 @@ async function saveDictionaryItem(type, name) {
 }
 
 // ==========================================
-// Тема, вид списка, нижняя навигация, кнопка «Наверх»
+// Тема, вид списка, качество обложек, навигация
 // ==========================================
 function applyTheme(theme) {
   const valid = THEME_COLORS[theme] ? theme : 'blue';
@@ -381,8 +437,18 @@ function applyViewMode(mode) {
   });
 }
 
+function applyCoverQuality(q) {
+  const valid = COVER_PRESETS[q] ? q : 'medium';
+  state.coverQuality = valid;
+  localStorage.setItem('bombeteka_cover_quality', valid);
+  document.querySelectorAll('#cover-quality-picker .segmented-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.quality === valid);
+  });
+}
+
 function switchTab(tabName) {
   state.activeTab = tabName;
+  allCombos.forEach(c => c.close());
   ['home', 'roulette', 'settings'].forEach(t => {
     $(`tab-${t}`).classList.toggle('hidden', t !== tabName);
   });
@@ -409,6 +475,11 @@ $('view-mode-picker').addEventListener('click', (e) => {
   if (btn) applyViewMode(btn.dataset.view);
 });
 
+$('cover-quality-picker').addEventListener('click', (e) => {
+  const btn = e.target.closest('.segmented-btn');
+  if (btn) applyCoverQuality(btn.dataset.quality);
+});
+
 function updateScrollTopBtn() {
   const show = state.activeTab === 'home' && window.scrollY > 280;
   $('scroll-top-btn').classList.toggle('hidden', !show);
@@ -420,11 +491,12 @@ $('scroll-top-btn').addEventListener('click', () => {
 });
 
 // ==========================================
-// Инициализация и авторизация
+// Инициализация и авторизация (без случайного вылета при сворачивании)
 // ==========================================
 async function init() {
   applyTheme(state.theme);
   applyViewMode(state.viewMode);
+  applyCoverQuality(state.coverQuality);
 
   const { data: { session } } = await db.auth.getSession();
   if (session?.user) {
@@ -433,14 +505,18 @@ async function init() {
     showAuth();
   }
 
-  db.auth.onAuthStateChange(async (_event, session) => {
+  db.auth.onAuthStateChange(async (event, session) => {
+    if (event === 'SIGNED_OUT') {
+      state.user = null;
+      showAuth();
+      return;
+    }
     if (session?.user) {
       if (!state.user || state.user.id !== session.user.id) {
         await onSignedIn(session.user);
+      } else {
+        state.user = session.user;
       }
-    } else {
-      state.user = null;
-      showAuth();
     }
   });
 }
@@ -541,18 +617,20 @@ function populateDynamicOptions() {
   const series = uniqueFieldValues('series');
   const cycles = uniqueFieldValues('cycle_name');
 
-  // Фильтры на главной и в рулетке
-  fillSelect($('filter-genre'), filterGenres.length ? filterGenres : allGenres, 'Все');
-  fillSelect($('filter-author'), authors, 'Все');
-  fillSelect($('filter-language'), languages, 'Все');
-  fillSelect($('filter-publisher'), bookPublishers, 'Все');
-  fillSelect($('filter-series'), series, 'Все');
-  fillSelect($('filter-cycle'), cycles, 'Все');
+  // Фильтры с поиском
+  filterCombos.genre.setOptions(filterGenres.length ? filterGenres : allGenres);
+  filterCombos.author.setOptions(authors);
+  filterCombos.publisher.setOptions(bookPublishers);
+  filterCombos.series.setOptions(series);
+  filterCombos.cycle.setOptions(cycles);
 
-  fillSelect($('r-genre'), filterGenres.length ? filterGenres : allGenres, 'Любой');
+  rouletteGenreCombo.setOptions(filterGenres.length ? filterGenres : allGenres);
+
+  // Простые списки фильтров
+  fillSelect($('filter-language'), languages, 'Все');
   fillSelect($('r-language'), languages, 'Любой');
 
-  // Кастомные выпадающие списки в форме
+  // Списки в форме добавления/редактирования
   combos.author.setOptions(authors);
   combos.language.setOptions(allLanguages);
   combos.genres.setOptions(allGenres);
@@ -594,7 +672,6 @@ function getFilteredBooks() {
     return true;
   });
 
-  // Сортировка
   list.sort((a, b) => {
     if (state.sortBy === 'oldest') {
       return new Date(a.created_at) - new Date(b.created_at);
@@ -671,7 +748,7 @@ $('toggle-filters-btn').addEventListener('click', () => {
   $('filters-panel').classList.toggle('hidden');
 });
 
-['genre', 'author', 'language', 'publisher', 'series', 'cycle', 'standalone', 'read', 'status'].forEach(key => {
+['language', 'standalone', 'read', 'status'].forEach(key => {
   $(`filter-${key}`).addEventListener('change', (e) => {
     state.filters[key] = e.target.value;
     renderBooks();
@@ -679,10 +756,9 @@ $('toggle-filters-btn').addEventListener('click', () => {
 });
 
 $('reset-filters-btn').addEventListener('click', () => {
-  Object.keys(state.filters).forEach(k => {
-    state.filters[k] = '';
-    $(`filter-${k}`).value = '';
-  });
+  Object.keys(state.filters).forEach(k => { state.filters[k] = ''; });
+  ['language', 'standalone', 'read', 'status'].forEach(k => { $(`filter-${k}`).value = ''; });
+  Object.values(filterCombos).forEach(c => c.setValue(''));
   $('search-input').value = '';
   state.search = '';
   renderBooks();
@@ -865,15 +941,17 @@ async function saveMyStatus(bookId, isRead, statusVal) {
 }
 
 // ==========================================
-// Модалка добавления / редактирования книги
+// Модалка добавления / редактирования книги и обложки
 // ==========================================
 function openBookModal(book = null) {
   stopScanner();
   allCombos.forEach(c => c.close());
-  state.pendingCoverFile = null;
+  state.pendingCoverBlob = null;
+  state.isCompressingCover = false;
   $('book-form').reset();
   $('isbn-status').classList.add('hidden');
   $('book-form-error').classList.add('hidden');
+  setCoverStatus('');
 
   if (book) {
     $('book-modal-title').textContent = 'Редактировать книгу';
@@ -928,51 +1006,155 @@ $('close-book-modal-btn').addEventListener('click', closeBookModal);
 $('cancel-book-btn').addEventListener('click', closeBookModal);
 $('book-standalone').addEventListener('change', toggleCycleField);
 
-// Обложки: превью и сжатие
 function setCoverPreview(src) {
   const box = $('cover-preview');
   box.innerHTML = src ? `<img src="${esc(src)}" alt="Превью">` : `<span>Обложка</span>`;
 }
 
+function setCoverStatus(text) {
+  const el = $('cover-status');
+  if (!text) {
+    el.textContent = '';
+    el.classList.add('hidden');
+  } else {
+    el.textContent = text;
+    el.classList.remove('hidden');
+  }
+}
+
 $('book-cover-url').addEventListener('input', (e) => {
-  state.pendingCoverFile = null;
+  state.pendingCoverBlob = null;
+  setCoverStatus('');
   setCoverPreview(e.target.value.trim());
 });
 
-$('book-cover-file').addEventListener('change', (e) => {
+// Надёжное сжатие сразу при выборе файла (без зависаний)
+function compressImageFile(file) {
+  const preset = COVER_PRESETS[state.coverQuality] || COVER_PRESETS.medium;
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, preset.maxWidth / (img.naturalWidth || img.width || 1));
+        const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const finishFromDataUrl = () => {
+          const dataUrl = canvas.toDataURL('image/jpeg', preset.quality);
+          const byteStr = atob(dataUrl.split(',')[1]);
+          const arr = new Uint8Array(byteStr.length);
+          for (let i = 0; i < byteStr.length; i++) arr[i] = byteStr.charCodeAt(i);
+          resolve({ blob: new Blob([arr], { type: 'image/jpeg' }), previewUrl: dataUrl });
+        };
+
+        if (canvas.toBlob) {
+          canvas.toBlob((blob) => {
+            if (blob) {
+              resolve({ blob, previewUrl: URL.createObjectURL(blob) });
+            } else {
+              finishFromDataUrl();
+            }
+          }, 'image/jpeg', preset.quality);
+        } else {
+          finishFromDataUrl();
+        }
+      } catch (err) {
+        reject(err);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Не удалось прочитать фото (если это HEIC, сохрани как JPG/PNG)'));
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+$('book-cover-file').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  state.pendingCoverFile = file;
-  setCoverPreview(URL.createObjectURL(file));
+
+  state.isCompressingCover = true;
+  state.pendingCoverBlob = null;
+  setCoverStatus('Сжимаю фото...');
+
+  try {
+    const { blob, previewUrl } = await compressImageFile(file);
+    state.pendingCoverBlob = blob;
+    setCoverPreview(previewUrl);
+    const kb = Math.max(1, Math.round(blob.size / 1024));
+    setCoverStatus(`Готово к загрузке (${kb} КБ)`);
+  } catch (err) {
+    setCoverStatus('Ошибка: ' + err.message);
+  } finally {
+    state.isCompressingCover = false;
+  }
 });
 
 $('clear-cover-btn').addEventListener('click', () => {
-  state.pendingCoverFile = null;
+  state.pendingCoverBlob = null;
   $('book-cover-file').value = '';
   $('book-cover-url').value = '';
+  setCoverStatus('');
   setCoverPreview('');
 });
 
-async function compressAndUploadCover(file) {
-  const bitmap = await createImageBitmap(file);
-  const maxWidth = 520;
-  const scale = Math.min(1, maxWidth / bitmap.width);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+// Прямая загрузка в Supabase Storage с жёстким таймаутом 15 сек
+async function uploadCoverBlob(blob) {
+  let { data: { session } } = await db.auth.getSession();
+  if (!session?.access_token) {
+    const refreshed = await db.auth.refreshSession();
+    session = refreshed.data?.session;
+  }
+  if (!session?.access_token) {
+    throw new Error('Сессия устарела — обнови страницу и войди заново');
+  }
 
-  const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.82));
-  const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const fileName = `cover_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
 
-  const { error } = await db.storage.from('covers').upload(fileName, blob, {
-    contentType: 'image/jpeg'
-  });
-  if (error) throw error;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/covers/${fileName}`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${session.access_token}`,
+        'Content-Type': 'image/jpeg',
+        'x-upsert': 'true'
+      },
+      body: blob,
+      signal: controller.signal
+    });
 
-  const { data } = db.storage.from('covers').getPublicUrl(fileName);
-  return data.publicUrl;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Хранилище вернуло ошибку ${res.status}. ${errText.slice(0, 120)}`);
+    }
+
+    return `${SUPABASE_URL}/storage/v1/object/public/covers/${fileName}`;
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Превышено время ожидания загрузки обложки (15 сек). Проверь интернет или VPN.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Сохранение книги
@@ -980,6 +1162,12 @@ $('book-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const errBox = $('book-form-error');
   errBox.classList.add('hidden');
+
+  if (state.isCompressingCover) {
+    errBox.textContent = 'Подожди секунду — фото ещё сжимается';
+    errBox.classList.remove('hidden');
+    return;
+  }
 
   const title = $('book-title').value.trim();
   const author = combos.author.getValue();
@@ -997,14 +1185,15 @@ $('book-form').addEventListener('submit', async (e) => {
 
   const btn = $('save-book-btn');
   btn.disabled = true;
-  btn.textContent = 'Сохраняю...';
 
   try {
     let coverUrl = $('book-cover-url').value.trim() || null;
-    if (state.pendingCoverFile) {
-      coverUrl = await compressAndUploadCover(state.pendingCoverFile);
+    if (state.pendingCoverBlob) {
+      btn.textContent = 'Загружаю обложку...';
+      coverUrl = await uploadCoverBlob(state.pendingCoverBlob);
     }
 
+    btn.textContent = 'Сохраняю книгу...';
     const genresArr = combos.genres.getValue();
     const isStandalone = $('book-standalone').checked;
 
@@ -1042,7 +1231,7 @@ $('book-form').addEventListener('submit', async (e) => {
 });
 
 // ==========================================
-// Поиск по ISBN (Edge Function: FantLab + Библиопоиск + Google + OpenLibrary)
+// Поиск по ISBN (FantLab + FindBook + Библиопоиск + Google + OpenLibrary)
 // ==========================================
 async function lookupISBN(rawIsbn) {
   const isbn = rawIsbn.replace(/[^0-9Xx]/g, '');
@@ -1053,13 +1242,12 @@ async function lookupISBN(rawIsbn) {
     return;
   }
 
-  statusEl.textContent = 'Ищу книгу в FantLab, Библиопоиске и других базах...';
+  statusEl.textContent = 'Ищу книгу в FantLab, FindBook, Библиопоиске и других базах...';
   statusEl.classList.remove('hidden');
 
   let found = null;
   let sourcesLabel = '';
 
-  // 1. Пробуем нашу Edge Function в Supabase
   try {
     const { data, error } = await db.functions.invoke('isbn-lookup', { body: { isbn } });
     if (!error && data?.found && data.book) {
@@ -1068,7 +1256,6 @@ async function lookupISBN(rawIsbn) {
     }
   } catch (_) {}
 
-  // 2. Резервный поиск напрямую из браузера, если функция ещё не развёрнута
   if (!found) {
     const langMap = { ru: 'Русский', en: 'Английский', ja: 'Японский', fr: 'Французский', de: 'Немецкий' };
     try {
@@ -1103,7 +1290,8 @@ async function lookupISBN(rawIsbn) {
   if (Array.isArray(found.genres) && found.genres.length) combos.genres.setValue(found.genres);
   if (found.cover) {
     $('book-cover-url').value = found.cover;
-    state.pendingCoverFile = null;
+    state.pendingCoverBlob = null;
+    setCoverStatus('');
     setCoverPreview(found.cover);
   }
   statusEl.textContent = `Данные подгружены${sourcesLabel}! Проверь и дополни, если нужно.`;
@@ -1147,12 +1335,12 @@ function stopScanner() {
 }
 
 // ==========================================
-// Горизонтальная рулетка (полноценная вкладка)
+// Горизонтальная рулетка
 // ==========================================
 function getRoulettePool() {
   if (!state.user) return [];
   const owner = $('r-owner').value;
-  const genre = $('r-genre').value;
+  const genre = state.rouletteGenre;
   const lang = $('r-language').value;
   const standalone = $('r-standalone').value;
   const excludeDropped = $('r-exclude-dropped').checked;
@@ -1178,7 +1366,7 @@ function updateRouletteInfo() {
   $('spin-roulette-btn').disabled = pool.length === 0 || state.isSpinning;
 }
 
-['r-owner', 'r-genre', 'r-language', 'r-standalone', 'r-exclude-dropped'].forEach(id => {
+['r-owner', 'r-language', 'r-standalone', 'r-exclude-dropped'].forEach(id => {
   $(id).addEventListener('change', updateRouletteInfo);
 });
 
